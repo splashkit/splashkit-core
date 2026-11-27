@@ -98,14 +98,21 @@ namespace splashkit_lib
         tmpname = strdup("/tmp/splashkit.file.XXXXXX");
         mkstemp(tmpname);
 #else
-        char fname[L_tmpnam];
-        tmpnam(fname);
-        char tmppath[261] = {0};
-        GetTempPath(260, tmppath);
+        char tmppath[MAX_PATH] = {0};
+        DWORD path_length = GetTempPathA(MAX_PATH, tmppath);
+        if (path_length == 0 || path_length >= MAX_PATH)
+        {
+            LOG(WARNING) << "Unable to get temporary path: " << GetLastError();
+            return false;
+        }
 
-        tmpname = strdup(tmppath);
-        string fpath = path_from({tmpname}, fname);
-        tmpname = strdup(fpath.c_str());
+        char fname[MAX_PATH] = {0};
+        if (GetTempFileNameA(tmppath, "skm", 0, fname) == 0)
+        {
+            LOG(WARNING) << "Unable to create temporary file: " << GetLastError();
+            return false;
+        }
+        tmpname = strdup(fname);
 #endif
         save_response_to_file(response, tmpname);
 
