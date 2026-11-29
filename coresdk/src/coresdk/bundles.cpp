@@ -140,9 +140,12 @@ namespace splashkit_lib
                     create_timer(line_name);
                     break;
                 case IMAGE_RESOURCE:
+                {
+                    const bool already_loaded = has_bitmap(line_name);
                     rb_load_bitmap(line_name, line_path);
-                    if ( ! has_resource_bundle(line_name) ) return;
+                    if ( already_loaded || ! has_bitmap(line_name) ) return;
                     break;
+                }
                 case FONT_RESOURCE:
                     load_font(line_name, line_path);
                     if ( ! has_font(line_name) ) return;

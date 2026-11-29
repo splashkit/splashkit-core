@@ -4,6 +4,7 @@
 
 #include "catch.hpp"
 
+#include "bundles.h"
 #include "types.h"
 #include "graphics.h"
 #include "resources.h"
@@ -55,6 +56,32 @@ TEST_CASE("can detect non-existent bitmap")
     
     REQUIRE(no_bmp == nullptr);
     REQUIRE(has_bitmap("non_existent") == false);
+}
+
+TEST_CASE("freeing a resource bundle releases its bitmaps", "[bundles]")
+{
+    load_resource_bundle("bitmap_bundle", "bitmap_bundle.txt");
+    CHECK(has_bitmap("bundle_frog"));
+    CHECK(has_bitmap("ufo"));
+
+    free_resource_bundle("bitmap_bundle");
+    CHECK_FALSE(has_bitmap("bundle_frog"));
+    CHECK_FALSE(has_bitmap("ufo"));
+}
+
+TEST_CASE("freeing a resource bundle preserves an already loaded bitmap", "[bundles]")
+{
+    bitmap ufo = load_bitmap("ufo", "ufo.png");
+    REQUIRE(ufo != nullptr);
+
+    load_resource_bundle("bitmap_bundle", "bitmap_bundle.txt");
+    CHECK(has_bitmap("bundle_frog"));
+
+    free_resource_bundle("bitmap_bundle");
+    CHECK_FALSE(has_bitmap("bundle_frog"));
+    REQUIRE(has_bitmap("ufo"));
+    CHECK(bitmap_named("ufo") == ufo);
+    free_bitmap(ufo);
 }
 
 TEST_CASE("can load and free multiple bitmaps")

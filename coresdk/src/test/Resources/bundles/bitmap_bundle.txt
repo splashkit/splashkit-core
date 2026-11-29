@@ -1,0 +1,2 @@
+BITMAP,bundle_frog,frog.png,73,105,4,4,16
+BUNDLE,bundle_nested,blah.txt
