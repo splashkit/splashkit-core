@@ -129,10 +129,10 @@ void run_tcp_networking_test()
     pause_test();
 
     cout << "Client still:  " << lConA << endl;
-    cout << "Test message send (to closed client):  " << send_message_to(string("A", 876), lConB);
+    cout << "Test message send (to closed client):  " << send_message_to(string(876, 'A'), lConB);
 
     pause_test();
-    cout << "Test message send (expect false):  " << send_message_to(string("A", 876), lConB) << endl;
+    cout << "Test message send (expect false):  " << send_message_to(string(876, 'A'), lConB) << endl;
 
     cout << "Server still connected to client:  " << is_connection_open(retrieve_connection(svr, 0)) << endl;
 
