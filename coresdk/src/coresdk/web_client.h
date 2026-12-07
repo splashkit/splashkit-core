@@ -30,7 +30,7 @@ namespace splashkit_lib
     /**
      * Make a get request to access a resource on the internet.
      *
-     * @param  url  The path to the resource, for example http://splashkit.io
+     * @param  url  The path to the resource, for example https://splashkit.programmers.guide
      * @param  port The port on the server (80 for http, 443 for https)
      * @return      The response with all of the data received
      */
