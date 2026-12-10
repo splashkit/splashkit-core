@@ -11,6 +11,7 @@ using namespace std;
 
 #include "input.h"
 #include "graphics.h"
+#include "graphics_internal.h"
 #include "geometry.h"
 #include "text.h"
 #include "timers.h"
@@ -19,6 +20,17 @@ using namespace std;
 #include "images.h"
 
 using namespace splashkit_lib;
+
+static void print_image_save_result(const string &description, const string &saved_path)
+{
+    if (saved_path.empty())
+    {
+        cout << "Could not save " << description << endl;
+        return;
+    }
+
+    cout << "Saved " << description << " to '" << saved_path << "'" << endl;
+}
 
 void test_circle_drawing(window w1)
 {
@@ -44,8 +56,9 @@ void test_circle_drawing(window w1)
         
         refresh_screen();
     }
-    cout << "Saving circles screenshot to desktop" << endl;
-    take_screenshot("circles");
+    string saved_path;
+    detail::take_screenshot(w1, "circles", &saved_path);
+    print_image_save_result("circles screenshot", saved_path);
     
     reset_timer(t);
     clear_screen(COLOR_WHITE);
@@ -65,8 +78,8 @@ void test_circle_drawing(window w1)
         
         refresh_screen();
     }
-    cout << "Saving filled circles screenshot to desktop" << endl;
-    take_screenshot(current_window(), "filled circles");
+    detail::take_screenshot(w1, "filled circles", &saved_path);
+    print_image_save_result("filled circles screenshot", saved_path);
     
     reset_timer(t);
     clear_screen(COLOR_WHITE);
@@ -100,8 +113,8 @@ void test_circle_drawing(window w1)
         
         refresh_screen();
     }
-    cout << "Saving circles bitmap to desktop" << endl;
-    save_bitmap(bmp, "circle bitmap");
+    detail::save_bitmap(bmp, "circle bitmap", &saved_path);
+    print_image_save_result("circles bitmap", saved_path);
     
     free_bitmap(bmp);
     free_timer(t);

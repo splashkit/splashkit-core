@@ -8,6 +8,7 @@
 
 #include "window_manager.h"
 #include "graphics.h"
+#include "graphics_internal.h"
 #include "input.h"
 #include "color.h"
 #include "random.h"
@@ -18,24 +19,37 @@
 using namespace std;
 using namespace splashkit_lib;
 
+static void save_test_bitmap(bitmap image, const string &basename, const string &description)
+{
+    string saved_path;
+    detail::save_bitmap(image, basename, &saved_path);
+    if (saved_path.empty())
+    {
+        cout << "Could not save " << description << endl;
+        return;
+    }
+
+    cout << "Saved " << description << " to '" << saved_path << "'" << endl;
+}
+
 void test_drawing_on_new_window()
 {
     bitmap user_image;
 
     user_image = create_bitmap ("user_image", 20, 20);
-    save_bitmap(user_image, "0");
+    save_test_bitmap(user_image, "0", "new 20x20 bitmap before drawing");
     clear_bitmap (user_image, COLOR_BRIGHT_GREEN);
-    save_bitmap(user_image, "1");
+    save_test_bitmap(user_image, "1", "bitmap cleared to bright green");
     fill_rectangle_on_bitmap (user_image, COLOR_BLACK, 0, 0, 10, 10);
-    save_bitmap(user_image, "2");
+    save_test_bitmap(user_image, "2", "bright-green bitmap with a black square in the top-left corner");
 
     window my_window = open_window ("Black TL+BR", 200, 200);
     clear_window (my_window, COLOR_WHITE);
     fill_rectangle_on_bitmap (user_image, COLOR_BLACK, 10, 10, 10, 10);
-    save_bitmap(user_image, "3");
+    save_test_bitmap(user_image, "3", "bitmap with black squares in the top-left and bottom-right corners");
 
     draw_bitmap_on_window (my_window, user_image, 0, 0);
-    save_bitmap(user_image, "4");
+    save_test_bitmap(user_image, "4", "same black-corner bitmap after drawing it onto the window");
     refresh_window(my_window);
     
     bitmap user_image1;
@@ -46,7 +60,7 @@ void test_drawing_on_new_window()
     fill_rectangle_on_bitmap (user_image1, COLOR_BRIGHT_GREEN, 0, 10, 10, 10);
     
     draw_bitmap_on_window (my_window, user_image1, 30, 0);
-    save_bitmap(user_image, "4");
+    save_test_bitmap(user_image1, "green-corners", "black bitmap with bright-green squares in the top-right and bottom-left corners");
     
     // Get pixel from bitmap
     color bitmap_clr0 = get_pixel(user_image1, 0, 0);
@@ -108,7 +122,7 @@ void test_clipping(window w1)
     clear_window(w1, COLOR_SILVER);
     draw_text("B > G > R from top left of bmp", COLOR_BLACK, 10, 10);
     draw_bitmap(bmp, 100, 100);
-    save_bitmap(bmp, "bmp");
+    save_test_bitmap(bmp, "bmp", "clipping test bitmap with blue, green and red regions and gold bars");
     refresh_screen();
     delay(3000);
 }

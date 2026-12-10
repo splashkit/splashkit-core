@@ -7,6 +7,7 @@
 //
 
 #include "graphics.h"
+#include "graphics_internal.h"
 #include "window_manager.h"
 #include "utils.h"
 #include "camera.h"
@@ -80,7 +81,7 @@ namespace splashkit_lib
         return window_height(current_window());
     }
 
-    void _save_surface(image_data &image, string basename)
+    static void _save_surface(image_data &image, const string &basename, string *saved_path)
     {
         string path = path_from( {path_to_user_home(), "Desktop"} );
 
@@ -101,7 +102,11 @@ namespace splashkit_lib
 
         path = path_from( { path }, filename);
 
-        sk_save_png(&image.surface, path.c_str());
+        const int result = sk_save_png(&image.surface, path.c_str());
+        if (saved_path && result == -1)
+        {
+            *saved_path = path;
+        }
     }
 
     void take_screenshot(const string &basename)
@@ -111,24 +116,36 @@ namespace splashkit_lib
 
     void take_screenshot(window wind, const string &basename)
     {
+        detail::take_screenshot(wind, basename, nullptr);
+    }
+
+    void detail::take_screenshot(window wind, const string &basename, string *saved_path)
+    {
+        if (saved_path) saved_path->clear();
         if ( INVALID_PTR(wind, WINDOW_PTR))
         {
             LOG(WARNING) << "Attempting to save screenshot of invalid window";
             return;
         }
 
-        _save_surface(wind->image, basename);
+        _save_surface(wind->image, basename, saved_path);
     }
 
     void save_bitmap(bitmap bmp, const string &basename)
     {
+        detail::save_bitmap(bmp, basename, nullptr);
+    }
+
+    void detail::save_bitmap(bitmap bmp, const string &basename, string *saved_path)
+    {
+        if (saved_path) saved_path->clear();
         if ( INVALID_PTR(bmp, BITMAP_PTR))
         {
             LOG(WARNING) << "Attempting to save image of invalid bitmap";
             return;
         }
 
-        _save_surface(bmp->image, basename);
+        _save_surface(bmp->image, basename, saved_path);
     }
 
     int number_of_displays()
