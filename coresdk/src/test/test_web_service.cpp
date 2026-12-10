@@ -9,6 +9,8 @@
 #include "text.h"
 #include "input.h"
 #include "json.h"
+#include "utility_functions.h"
+#include "utils.h"
 #include "web_server.h"
 
 #include "easylogging++.h"
@@ -189,8 +191,16 @@ void add_routes()
 
 void run_restful_web_service()
 {
-    auto server = start_web_server();
+    constexpr unsigned short port = 8080;
+    auto server = start_web_server(port);
+    if (!server)
+    {
+        cout << "Could not start the REST demo on port " << port << endl;
+        return;
+    }
+    auto stop_server = finally([server] { stop_web_server(server); });
 
+    people.clear();
     add_person("Peter Jenkins", "39 Fifty Street", 15);
     add_person("Paul Peterson", "23 Fifty Street", 27);
     add_person("Jerry Smith", "1 Sixty Street", 55);
@@ -198,6 +208,12 @@ void run_restful_web_service()
     add_routes();
 
     window w1 = open_window("Running Web Service.", 200, 100);
+    if (!w1)
+    {
+        return;
+    }
+
+    cout << "REST demo running at http://localhost:" << port << "/names. Close the window to stop it." << endl;
     draw_text("Close to end", COLOR_BLACK, 0, 0);
     refresh_window(w1);
 
@@ -205,7 +221,11 @@ void run_restful_web_service()
     {
         process_events();
 
-        if ( not has_incoming_requests(server)) continue;
+        if (!has_incoming_requests(server))
+        {
+            delay(10);
+            continue;
+        }
 
         auto request = next_web_request(server);
 
@@ -213,14 +233,15 @@ void run_restful_web_service()
 
         string uri = request_uri(request);
 
-        if (uri.find("favicon.ico") != string::npos)
+        if (uri == "/favicon.ico")
         {
+            send_response(request, HTTP_STATUS_NOT_FOUND);
             continue;
         }
 
         vector<string> stubs = split_uri_stubs(uri);
 
-        auto it = routes[method].find(stubs[0]);
+        auto it = routes[method].find(stubs.empty() ? "" : stubs.front());
         if (it != routes[method].end())
         {
             LOG(DEBUG) << "Route matched for " << uri;

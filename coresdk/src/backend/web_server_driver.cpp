@@ -20,7 +20,9 @@ namespace splashkit_lib
 
     struct _web_server_ctx_data
     {
-        unsigned short port;
+        sk_web_server *server;
+        std::mutex mutex;
+        bool stopping = false;
     };
 
     static int begin_request_handler(struct mg_connection *conn)
@@ -30,13 +32,6 @@ namespace splashkit_lib
         if ( not user_data )
         {
             LOG(WARNING) << "Request handler called within invalid user data. Contact splashkit dev team.";
-            return -1;
-        }
-
-        unsigned short port = user_data->port;
-        if (servers.count(port) == 0)
-        {
-            LOG(WARNING) << "Request handler called on non-existent server";
             return -1;
         }
 
@@ -94,8 +89,19 @@ namespace splashkit_lib
             r->body = string(post_data);
         }
 
-        r->server = servers[port];
-        servers[port]->request_queue.put(r); // Add request to concurrent queue
+        r->server = user_data->server;
+        {
+            std::unique_lock lock(user_data->mutex);
+            if (user_data->stopping)
+            {
+                lock.unlock();
+                delete r;
+                mg_printf(conn, "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+                return 1;
+            }
+
+            r->server->request_queue.put(r);
+        }
         r->control.acquire(); // Waits until user returns response.
 
         // Concatenate headers vector
@@ -202,7 +208,7 @@ namespace splashkit_lib
         const char *options[] = {"listening_ports", port_str.c_str(), NULL};
 
         _web_server_ctx_data *user_data = new _web_server_ctx_data();
-        user_data->port = port;
+        user_data->server = server;
 
         // Prepare callbacks structure. We have only one callback, the rest are NULL.
         memset(&server->callbacks, 0, sizeof(server->callbacks));
@@ -210,6 +216,13 @@ namespace splashkit_lib
 
         // Start the web server.
         server->ctx = mg_start(&server->callbacks, user_data, options);
+        if (!server->ctx)
+        {
+            LOG(WARNING) << "Could not start the web server on port " << port;
+            delete user_data;
+            delete server;
+            return nullptr;
+        }
 
         servers[port] = server;
 
@@ -218,17 +231,23 @@ namespace splashkit_lib
 
     void sk_stop_web_server(sk_web_server *server)
     {
-        // Clear requests - outstanding requests
-        for(auto it = std::rbegin(server->outstanding_requests); it != std::rend(server->outstanding_requests); ++it)
+        auto *user_data = static_cast<_web_server_ctx_data *>(mg_get_user_data(server->ctx));
         {
-            sk_flush_request(*it);
+            std::lock_guard lock(user_data->mutex);
+            user_data->stopping = true;
+        }
+
+        // Clear requests - outstanding requests
+        while (!server->outstanding_requests.empty())
+        {
+            sk_flush_request(server->outstanding_requests.back());
         }
 
         // Any loaded requests
         if (server->last_request)
         {
             sk_flush_request(server->last_request);
-            delete server->last_request;
+            server->last_request = nullptr;
         }
 
         // Any yet to be processed requests
@@ -236,12 +255,6 @@ namespace splashkit_lib
         while (server->request_queue.try_take(request))
         {
             sk_flush_request(request);
-        }
-
-        _web_server_ctx_data *user_data = static_cast<_web_server_ctx_data *>(mg_get_user_data(server->ctx));
-        if ( user_data )
-        {
-            delete user_data;
         }
 
         mg_stop(server->ctx);
@@ -255,5 +268,8 @@ namespace splashkit_lib
         {
             LOG(WARNING) << "Tried to remove from servers map a server which did not exist.";
         }
+
+        delete user_data;
+        delete server;
     }
 }
