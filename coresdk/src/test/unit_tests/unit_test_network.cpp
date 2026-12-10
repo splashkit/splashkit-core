@@ -2,9 +2,45 @@
 
 #include "networking.h"
 
+#include "backend_types.h"
 #include "logging_handling.h"
 
+#include <chrono>
+#include <memory>
+#include <thread>
+
+#ifdef __linux__
+#include <SDL2/SDL_net.h>
+#else
+#include <SDL_net.h>
+#endif
+
 using namespace splashkit_lib;
+
+namespace
+{
+    using namespace std::chrono_literals;
+
+    constexpr auto udp_receive_timeout = 2s;
+
+    template <typename Endpoint>
+    bool wait_for_udp_message(Endpoint endpoint)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + udp_receive_timeout;
+        do
+        {
+            check_network_activity();
+            if (has_messages(endpoint))
+            {
+                return true;
+            }
+
+            std::this_thread::sleep_for(1ms);
+        } while (std::chrono::steady_clock::now() < deadline);
+
+        return false;
+    }
+}
 
 TEST_CASE("can create a server", "[networking]")
 {
@@ -138,6 +174,41 @@ TEST_CASE("can communicate with server", "[networking]")
         enable_logging(WARNING);
     }
 }
+TEST_CASE("can exchange UDP messages over loopback", "[networking][udp]")
+{
+    using server_handle = std::unique_ptr<sk_server_data, bool (*)(server_socket)>;
+    using connection_handle = std::unique_ptr<sk_connection_data, bool (*)(connection)>;
+
+    // Let the OS allocate a port so concurrent test runs do not compete for one.
+    const server_handle server(create_server("udp_round_trip_server", 0, UDP), close_server);
+    REQUIRE(server);
+
+    const auto *address = SDLNet_UDP_GetPeerAddress(static_cast<UDPsocket>(server->socket._socket), -1);
+    REQUIRE(address != nullptr);
+    const auto port = SDLNet_Read16(&address->port);
+    REQUIRE(port != 0);
+
+    const connection_handle client(open_connection("udp_round_trip_client", "127.0.0.1", port, UDP), close_connection);
+    REQUIRE(client);
+
+    INFO("UDP receive timeout is " << udp_receive_timeout.count() << " seconds on loopback port " << port);
+    REQUIRE(send_message_to("Hello UDP", client.get()));
+    const bool server_received_request = wait_for_udp_message(server.get());
+    REQUIRE(server_received_request);
+
+    const std::unique_ptr<sk_message, decltype(&close_message)> request(read_message(server.get()), close_message);
+    REQUIRE(request);
+    REQUIRE(message_data(request.get()) == "Hello UDP");
+
+    const connection_handle reply(open_connection("udp_round_trip_reply", message_host(request.get()),
+                                                  message_port(request.get()), UDP), close_connection);
+    REQUIRE(reply);
+    REQUIRE(send_message_to("Hello Client", reply.get()));
+    const bool client_received_reply = wait_for_udp_message(client.get());
+    REQUIRE(client_received_reply);
+    REQUIRE(read_message_data(client.get()) == "Hello Client");
+}
+
 TEST_CASE("can convert network data")
 {
     close_all_servers();
