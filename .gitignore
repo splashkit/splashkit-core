@@ -88,6 +88,7 @@ DartConfiguration.tcl
 skunit_tests_include-*.cmake
 skunit_tests_tests-*.cmake
 myeasylog.log
+/test_logging.log
 
 tools/scripts/deploy/libsplashkit/*.dylib
 tools/scripts/deploy/libsplashkit/*.dll
