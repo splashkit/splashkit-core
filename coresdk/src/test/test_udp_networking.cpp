@@ -6,6 +6,7 @@
 //
 
 #include <iostream>
+#include <limits>
 
 #include "easylogging++.h"
 
@@ -17,22 +18,21 @@ const int LISTEN_PORTB = 5000;
 using namespace splashkit_lib;
 using namespace std;
 
-void pause_tcp_test()
+static void wait_for_enter()
 {
-    cout << "Please enter to continue;";
-    char input;
-    cin >> input;
+    cout << "Press Enter to continue." << endl;
+    cin.ignore(numeric_limits<streamsize>::max(), '\n');
 }
 
 void run_udp_networking_test()
 {
     cout << "Listening for UDP connections on port " << LISTEN_PORTB << endl;
     server_socket server = create_server("MyServer", LISTEN_PORTB, UDP);
-    pause_tcp_test();
+    wait_for_enter();
 
     cout << "Creating connection to send data to server" << endl;
     connection to_server = open_connection("to_server", "127.0.0.1", LISTEN_PORTB, UDP);
-    pause_tcp_test();
+    wait_for_enter();
 
     cout << "Sending message to server" << endl;
     send_message_to("Hello UDP", to_server);
@@ -43,7 +43,7 @@ void run_udp_networking_test()
     cout << "Server got message: " << has_messages(server) << endl;
     message msg = read_message(server);
     cout << "Message " << message_data(msg) << endl;
-    pause_tcp_test();
+    wait_for_enter();
 
     cout << "Sending message to client " << message_host(msg) << ":" << message_port(msg) << endl;
     connection to_client = open_connection("to_client", message_host(msg), message_port(msg), UDP);
