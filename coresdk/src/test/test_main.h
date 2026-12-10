@@ -10,14 +10,17 @@
 #define test_main_h
 
 #include <iostream>
+#include <string>
 
-void run_shape_drawing_test();
+std::string test_image_prefix(int test_number);
+
+void run_shape_drawing_test(int test_number);
 void run_animation_test();
 void run_text_test();
 void run_audio_tests();
 void run_resources_tests();
 void run_windows_tests();
-void run_graphics_test();
+void run_graphics_test(int test_number);
 
 void run_timer_test();
 void run_input_test();

@@ -13,6 +13,8 @@
 #include <iostream>
 #include <climits>
 #include <functional>
+#include <iomanip>
+#include <sstream>
 #include <utility>
 #include <string>
 #include <vector>
@@ -26,11 +28,23 @@
 using namespace std;
 using namespace splashkit_lib;
 
-vector<pair<string, function<void()>>> tests;
+vector<pair<string, function<void(int)>>> tests;
+
+void add_test(const string &name, const function<void(int)> &f)
+{
+    tests.push_back({name, f});
+}
 
 void add_test(const string &name, const function<void()> &f)
 {
-    tests.push_back({name, f});
+    add_test(name, [f](int) { f(); });
+}
+
+string test_image_prefix(int test_number)
+{
+    ostringstream prefix;
+    prefix << "sktest-" << setfill('0') << setw(2) << test_number << '-';
+    return prefix.str();
 }
 
 void setup_tests()
@@ -98,7 +112,7 @@ int main(int argv, char **args)
 
         if (opt >= 0 && opt < tests.size())
         {
-            tests[opt].second();
+            tests[opt].second(opt);
         }
 
         reset_quit();
