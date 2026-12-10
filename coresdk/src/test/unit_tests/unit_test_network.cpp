@@ -6,6 +6,7 @@
 #include "logging_handling.h"
 
 #include <chrono>
+#include <array>
 #include <memory>
 #include <thread>
 
@@ -21,16 +22,18 @@ namespace
 {
     using namespace std::chrono_literals;
 
-    constexpr auto udp_receive_timeout = 2s;
+    constexpr auto network_timeout = 2s;
 
-    template <typename Endpoint>
-    bool wait_for_udp_message(Endpoint endpoint)
+    using server_handle = std::unique_ptr<sk_server_data, bool (*)(server_socket)>;
+    using connection_handle = std::unique_ptr<sk_connection_data, bool (*)(connection)>;
+
+    template <typename Predicate>
+    bool wait_for_network(Predicate ready)
     {
-        const auto deadline = std::chrono::steady_clock::now() + udp_receive_timeout;
+        const auto deadline = std::chrono::steady_clock::now() + network_timeout;
         do
         {
-            check_network_activity();
-            if (has_messages(endpoint))
+            if (ready())
             {
                 return true;
             }
@@ -39,6 +42,15 @@ namespace
         } while (std::chrono::steady_clock::now() < deadline);
 
         return false;
+    }
+
+    template <typename Endpoint>
+    bool wait_for_message(Endpoint endpoint)
+    {
+        return wait_for_network([endpoint] {
+            check_network_activity();
+            return has_messages(endpoint);
+        });
     }
 }
 
@@ -88,35 +100,48 @@ TEST_CASE("can communicate with server", "[networking]")
     {
         const string SERVER_NAME = "test_server_3";
         const string CONNECTION_NAME = "test_connection";
-        server_socket server;
+        const server_handle server(create_server(SERVER_NAME, PORT, TCP), close_server);
+        REQUIRE(server);
+        REQUIRE(has_server(SERVER_NAME));
+        REQUIRE_FALSE(has_connection(CONNECTION_NAME));
+        REQUIRE(connection_count(server.get()) == 0);
+        REQUIRE(new_connection_count(server.get()) == 0);
+        REQUIRE_FALSE(server_has_new_connection(server.get()));
+        REQUIRE_FALSE(server_has_new_connection(SERVER_NAME));
+        REQUIRE_FALSE(has_new_connections());
 
-        SECTION("can create server with no connections")
+        connection_handle peer(nullptr, close_connection);
+        const connection_handle client(open_connection(CONNECTION_NAME, "127.0.0.1", PORT, TCP), close_connection);
+        REQUIRE(client);
+        REQUIRE(has_connection(CONNECTION_NAME));
+        REQUIRE(is_connection_open(client.get()));
+
         {
-            server = create_server(SERVER_NAME, PORT, TCP);
-            REQUIRE(server != nullptr);
-            REQUIRE(has_server(SERVER_NAME));
+            INFO("Waiting up to " << network_timeout.count() << " seconds for the TCP server to accept the client");
+            REQUIRE(wait_for_network([&server] { return accept_new_connection(server.get()); }));
+        }
+        peer.reset(last_connection(server.get()));
+        REQUIRE(peer);
+        REQUIRE(is_connection_open(peer.get()));
+        REQUIRE(connection_count(server.get()) == 1);
+        REQUIRE(new_connection_count(server.get()) == 1);
+        REQUIRE(fetch_new_connection(server.get()) == peer.get());
+        REQUIRE_FALSE(server_has_new_connection(server.get()));
 
-            REQUIRE_FALSE(has_connection(CONNECTION_NAME));
-            REQUIRE(connection_count(server) == 0);
-            REQUIRE(new_connection_count(server) == 0);
-            REQUIRE_FALSE(server_has_new_connection(server));
-            REQUIRE_FALSE(server_has_new_connection(SERVER_NAME));
-            REQUIRE_FALSE(has_new_connections());
+        // Queue the messages before polling the receiver. The large payload spans multiple SDK reads.
+        const std::array<string, 3> payloads = {"first message", string(876, 'A'), "last message"};
+        for (const auto &payload : payloads)
+        {
+            REQUIRE(send_message_to(payload, client.get()));
         }
 
-        connection conn = open_connection(CONNECTION_NAME, TEST_IP, PORT, TCP);
-        REQUIRE(conn != nullptr);
-
-        // TODO: Fix issue with intermittent failing
-        // REQUIRE(accept_new_connection(server));
-        // REQUIRE(has_connection(CONNECTION_NAME));
-        // REQUIRE(connection_count(server) == 1);
-
-        // connection last_conn = last_connection(server);
-
-        // REQUIRE(is_connection_open(conn));
-
-        REQUIRE(close_server(server));
+        for (std::size_t index = 0; index < payloads.size(); ++index)
+        {
+            INFO("Waiting up to " << network_timeout.count() << " seconds for TCP message " << index + 1);
+            REQUIRE(wait_for_message(peer.get()));
+            REQUIRE(read_message_data(peer.get()) == payloads[index]);
+        }
+        REQUIRE_FALSE(has_messages(peer.get()));
     }
     SECTION("can communicate with a UDP server")
     {
@@ -176,9 +201,6 @@ TEST_CASE("can communicate with server", "[networking]")
 }
 TEST_CASE("can exchange UDP messages over loopback", "[networking][udp]")
 {
-    using server_handle = std::unique_ptr<sk_server_data, bool (*)(server_socket)>;
-    using connection_handle = std::unique_ptr<sk_connection_data, bool (*)(connection)>;
-
     // Let the OS allocate a port so concurrent test runs do not compete for one.
     const server_handle server(create_server("udp_round_trip_server", 0, UDP), close_server);
     REQUIRE(server);
@@ -191,9 +213,9 @@ TEST_CASE("can exchange UDP messages over loopback", "[networking][udp]")
     const connection_handle client(open_connection("udp_round_trip_client", "127.0.0.1", port, UDP), close_connection);
     REQUIRE(client);
 
-    INFO("UDP receive timeout is " << udp_receive_timeout.count() << " seconds on loopback port " << port);
+    INFO("UDP receive timeout is " << network_timeout.count() << " seconds on loopback port " << port);
     REQUIRE(send_message_to("Hello UDP", client.get()));
-    const bool server_received_request = wait_for_udp_message(server.get());
+    const bool server_received_request = wait_for_message(server.get());
     REQUIRE(server_received_request);
 
     const std::unique_ptr<sk_message, decltype(&close_message)> request(read_message(server.get()), close_message);
@@ -204,7 +226,7 @@ TEST_CASE("can exchange UDP messages over loopback", "[networking][udp]")
                                                   message_port(request.get()), UDP), close_connection);
     REQUIRE(reply);
     REQUIRE(send_message_to("Hello Client", reply.get()));
-    const bool client_received_reply = wait_for_udp_message(client.get());
+    const bool client_received_reply = wait_for_message(client.get());
     REQUIRE(client_received_reply);
     REQUIRE(read_message_data(client.get()) == "Hello Client");
 }
