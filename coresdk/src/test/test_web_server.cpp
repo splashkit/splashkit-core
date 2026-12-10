@@ -5,170 +5,170 @@
 //  Created by James Armstrong http://github.com/jarmstrong
 //
 
-#include "resources.h"
-#include "web_server.h"
 #include "json.h"
+#include "utils.h"
+#include "web_server.h"
 
+#include <array>
+#include <initializer_list>
 #include <iostream>
-#include <functional>
+#include <memory>
+#include <sstream>
+#include <utility>
 #include <vector>
 
 
 using namespace std;
 using namespace splashkit_lib;
 
-bool handle_request(http_request r)
+namespace
 {
-    string uri = request_uri(r);
-    cout << "Matching routes for " << uri << "\n";
-    if (uri.find("/stop") != string::npos)
+    using server_handle = std::unique_ptr<sk_web_server, decltype(&stop_web_server)>;
+
+    struct demo_server
     {
-        string user = request_query_parameter(r, "user", "");
-        if ( user != "admin" )
+        unsigned short port;
+        server_handle server;
+    };
+
+    bool handle_demo_request(http_request request, const string &body, const string &content_type)
+    {
+        if (!is_get_request_for(request, "/stop"))
         {
-            send_response(r, "No auth for " + user + " to stop");
+            send_response(request, HTTP_STATUS_OK, body, content_type);
             return false;
         }
-        cout << "Matched to the stop route\n";
-        // do not send response on close, to test that you can still stop the server.
-        // send_response(r, "Goodbye");
+
+        if (request_query_parameter(request, "user", "") != "admin")
+        {
+            send_response(request, HTTP_STATUS_FORBIDDEN, "Use /stop?user=admin to stop this demo.\n", "text/plain");
+            return false;
+        }
+
+        send_response(request, "Stopping server.\n");
         return true;
     }
-    else
+
+    void run_web_server_demo(initializer_list<unsigned short> ports, const string &body,
+                             const string &content_type, const string &response_description)
     {
-        cout << "Sending request response.\n";
-        send_response(r, "Hello World");
-        return false;
-    }
-}
-
-void run_single_server_test()
-{
-    cout << "Starting web server on http://localhost:8080\n";
-    web_server server = start_web_server(8080);
-
-    bool running = true;
-    while (running)
-    {
-        // Navigating to http://localhost:8080 will invoke begin_request_handler().
-        cout << "Waiting for web request\n";
-        http_request request = next_web_request(server);
-
-        cout << "Received request checking if valid\n";
-        if (request)
+        vector<demo_server> servers;
+        for (const auto port : ports)
         {
-            cout << "Request is valid.\n";
-        }
-        else
-        {
-            cout << "Request is invalid.\n";
-        }
-
-        if (handle_request(request))
-        {
-            running = false;
-        }
-    }
-
-    if (has_incoming_requests(server))
-    {
-        cerr << "Still has requests...\n";
-    }
-
-    cout << "Closing the server.\n";
-    stop_web_server(server);
-    cout << "Server is closed.\n";
-}
-
-void run_multiple_server_test()
-{
-    cout << "Starting two localhost servers on 8080 and 8081\n";
-    auto server1 = start_web_server(8080);
-    auto server2 = start_web_server(8081);
-
-    bool server1_up = true;
-    bool server2_up = true;
-    while (server1_up || server2_up)
-    {
-        if (server1_up)
-        {
-            cout << "Load http://localhost:8080 or .../stop\n";
-            auto r1 = next_web_request(server1);
-
-            if (handle_request(r1))
+            server_handle server(start_web_server(port), stop_web_server);
+            if (!server)
             {
-                server1_up = false;
-                cout << "Server 1 down\n";
+                cout << "Could not start the demo on port " << port << ". Returning to the main menu.\n";
+                return;
             }
+            servers.push_back({port, std::move(server)});
         }
 
-        if (server2_up)
+        for (const auto &demo : servers)
         {
-            cout << "Load http://localhost:8081 or .../stop\n";
-            auto r2 = next_web_request(server2);
+            const string url = "http://localhost:" + to_string(demo.port);
+            cout << "\nOpen " << url << "/ in a browser to see " << response_description << ", or run:\n"
+                 << "  curl -sS \"" << url << "/\"\n"
+                 << "To stop this server, open " << url << "/stop?user=admin or run:\n"
+                 << "  curl -sS \"" << url << "/stop?user=admin\"\n";
+        }
+        if (servers.size() > 1)
+        {
+            cout << "Stop both servers in either order to return to the main menu.\n";
+        }
+        cout << "Waiting for requests..." << endl;
 
-            if (handle_request(r2))
+        auto running = servers.size();
+        while (running > 0)
+        {
+            bool handled_request = false;
+            for (auto &demo : servers)
             {
-                server2_up = false;
-                cout << "Server 2 down\n";
+                if (!demo.server || !has_incoming_requests(demo.server.get()))
+                {
+                    continue;
+                }
+
+                handled_request = true;
+                const auto request = next_web_request(demo.server.get());
+                if (handle_demo_request(request, body, content_type))
+                {
+                    demo.server.reset();
+                    --running;
+                    cout << "Server on port " << demo.port << " stopped.\n";
+                }
+            }
+            if (!handled_request)
+            {
+                delay(10);
             }
         }
     }
 
-    stop_web_server(server1);
-    stop_web_server(server2);
-}
-
-json load_person()
-{
-    cout << "Reading " << "person.json" << " from disk" << endl;
-    json j = json_from_file("person.json");
-    return j;
-}
-
-void test_send_json_response()
-{
-    auto server = start_web_server();
-
-    string json = json_to_string(load_person());
-
-    bool running = true;
-    while (running)
+    void run_single_server_test()
     {
-        auto request = next_web_request(server);
-
-        send_response(request, HTTP_STATUS_OK, json, "application/json");
+        run_web_server_demo({8080}, "Hello World\n", "text/plain", "a plain-text greeting");
     }
-}
 
-static vector<pair<string, function<void()>>> tests;
+    void run_multiple_server_test()
+    {
+        run_web_server_demo({8080, 8081}, "Hello World\n", "text/plain", "a plain-text greeting");
+    }
 
-void add_tests()
-{
-    tests.push_back({"Single Server", run_single_server_test});
-    tests.push_back({"Multiple Servers", run_multiple_server_test});
-    tests.push_back({"Send JSON Response", test_send_json_response});
+    void test_send_json_response()
+    {
+        const auto person = json_from_file("person.json");
+        if (json_count_keys(person) == 0)
+        {
+            free_json(person);
+            cout << "Could not load person.json. Returning to the main menu.\n";
+            return;
+        }
+        const string body = json_to_string(person) + '\n';
+        free_json(person);
+        run_web_server_demo({8080}, body, "application/json", "the sample person JSON");
+    }
 }
 
 void run_web_server_tests()
 {
-    add_tests();
+    static constexpr array<pair<const char *, void (*)()>, 3> tests = {{
+        {"Single Server", run_single_server_test},
+        {"Multiple Servers", run_multiple_server_test},
+        {"Send JSON Response", test_send_json_response},
+    }};
 
-    cout << "=== Web Server Tests === \n";
-
-    for (int i = 0; i < tests.size(); ++i)
+    cout << "=== Web Server Tests ===\n"
+         << "-1: Back to the main menu\n";
+    for (size_t i = 0; i < tests.size(); ++i)
     {
-        auto test = tests[i];
-        cout << i << ": " << test.first << "\n";
+        cout << i << ": " << tests[i].first << "\n";
     }
 
-    cout << "Select test to run: ";
-
-    int option = 0;
-    cin >> option;
-
-    if (option >= 0 && option < tests.size())
+    while (true)
     {
-        tests[option].second();
+        cout << "Select web server test: ";
+        string line;
+        if (!getline(cin, line))
+        {
+            return;
+        }
+
+        istringstream input(line);
+        int option;
+        char extra;
+        if (input >> option && !(input >> extra))
+        {
+            if (option == -1)
+            {
+                return;
+            }
+            if (option >= 0 && static_cast<size_t>(option) < tests.size())
+            {
+                tests[option].second();
+                return;
+            }
+        }
+        cout << "Choose a listed number, or -1 to go back.\n";
     }
 }
