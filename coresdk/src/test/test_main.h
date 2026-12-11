@@ -13,12 +13,12 @@
 #include <string>
 
 std::string test_image_prefix(int test_number);
+void check_test_environment();
 
 void run_shape_drawing_test(int test_number);
 void run_animation_test();
 void run_text_test();
 void run_audio_tests();
-void run_resources_tests();
 void run_windows_tests();
 void run_graphics_test(int test_number);
 
