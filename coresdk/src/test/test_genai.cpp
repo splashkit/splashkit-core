@@ -25,10 +25,13 @@ void test_conversation()
     conversation conv = create_conversation(QWEN3_1_7B_THINKING);
     int option = 0;
 
+    write_line("Type a message to begin. Ask to end the conversation to return to the menu.");
     while(true)
     {
         write("\n> ");
-        string prompt = read_line();
+        string prompt;
+        if (!getline(cin, prompt))
+            break;
 
         // See if the user wants to exit
         string exit = trim(generate_reply(QWEN3_1_7B_INSTRUCT, "User A: "+prompt+"\nDoes user A want to end the conversation? Answer with one word, either CONTINUE or END:"));

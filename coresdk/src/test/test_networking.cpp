@@ -22,13 +22,13 @@ void run_networking_test()
               << "  MAC " << mac << " converts to " << mac_hex << " and back to " << hex_to_mac(mac_hex) << ".\n";
 
     std::cout << "\nInvalid conversions\n"
-              << "  Each example below deliberately triggers one SDK ERROR and should return an empty string.\n"
-              << "  Converting " << short_mac << " to hex (only five bytes).\n" << std::flush;
+              << "[EXPECTED] SDK error when converting " << short_mac << " to hex (only five bytes).\n" << std::flush;
     const auto invalid_mac_result = mac_to_hex(short_mac);
-    std::cout << "  Returned " << std::quoted(invalid_mac_result) << ".\n"
-              << "  Converting " << unprefixed_hex << " to a MAC address (missing the 0x prefix).\n" << std::flush;
+    std::cout << "Returned " << std::quoted(invalid_mac_result) << " (expected an empty string).\n\n"
+              << "[EXPECTED] SDK error when converting " << unprefixed_hex
+              << " to a MAC address (missing the 0x prefix).\n" << std::flush;
     const auto invalid_hex_result = hex_to_mac(unprefixed_hex);
-    std::cout << "  Returned " << std::quoted(invalid_hex_result) << ".\n";
+    std::cout << "Returned " << std::quoted(invalid_hex_result) << " (expected an empty string).\n";
 
     std::cout << "\nMAC address validation\n"
               << "  A valid MAC address has six pairs of hexadecimal digits separated by colons.\n";

@@ -29,13 +29,6 @@ namespace
     using server_handle = unique_ptr<sk_server_data, bool (*)(server_socket)>;
     using connection_handle = unique_ptr<sk_connection_data, bool (*)(connection)>;
 
-    bool wait_for_enter(const char *next_step)
-    {
-        cout << "\nPress Enter to " << next_step << "." << endl;
-        string input;
-        return static_cast<bool>(getline(cin, input));
-    }
-
     template <typename Predicate>
     bool wait_for_network(Predicate ready)
     {
@@ -65,7 +58,7 @@ namespace
         const auto count = message_count(receiver);
         if (!received || count != expected.size())
         {
-            cout << "FAIL. " << route << " expected " << expected.size() << " messages and received " << count << ".\n";
+            cout << "[FAIL] " << route << " expected " << expected.size() << " messages and received " << count << ".\n";
             return false;
         }
 
@@ -74,7 +67,7 @@ namespace
             const string actual = read_message_data(receiver);
             if (actual != payload)
             {
-                cout << "FAIL. " << route << " received different content (expected " << payload.size()
+                cout << "[FAIL] " << route << " received different content (expected " << payload.size()
                      << " bytes, got " << actual.size() << ").\n";
                 return false;
             }
@@ -94,7 +87,7 @@ namespace
         {
             if (!send_message_to(payload, sender))
             {
-                cout << "FAIL. " << route << " could not send a " << payload.size() << "-byte message.\n";
+                cout << "[FAIL] " << route << " could not send a " << payload.size() << "-byte message.\n";
                 return false;
             }
         }
@@ -104,13 +97,12 @@ namespace
 
 void run_tcp_networking_test()
 {
-    cout << "TCP loopback demo\n"
-         << "Two local clients connect to the TCP server at " << loopback << ':' << server_port << ".\n";
+    cout << "Two local clients connect to the TCP server at " << loopback << ':' << server_port << ".\n";
 
     server_handle server(create_server("tcp_demo", server_port), close_server);
     if (!server)
     {
-        cout << "FAIL. Could not listen on TCP port " << server_port << ".\n";
+        cout << "[FAIL] Could not listen on TCP port " << server_port << ".\n";
         return;
     }
 
@@ -118,7 +110,7 @@ void run_tcp_networking_test()
     auto peer_a = client_a ? accept_client(server.get()) : connection_handle(nullptr, close_connection);
     if (!peer_a)
     {
-        cout << "FAIL. The server did not accept Client A.\n";
+        cout << "[FAIL] The server did not accept Client A.\n";
         return;
     }
 
@@ -126,7 +118,7 @@ void run_tcp_networking_test()
     auto peer_b = client_b ? accept_client(server.get()) : connection_handle(nullptr, close_connection);
     if (!peer_b)
     {
-        cout << "FAIL. The server did not accept Client B.\n";
+        cout << "[FAIL] The server did not accept Client B.\n";
         return;
     }
     cout << "The server accepted both clients. Each received message is checked against what was sent.\n";
@@ -143,21 +135,19 @@ void run_tcp_networking_test()
         return;
     }
 
-    if (!wait_for_enter("try the expected failures"))
-        return;
-
-    cout << "Expected warnings from looking up the nonexistent connection \"Fred\".\n" << flush;
+    cout << "\nExpected failures\n"
+         << "[EXPECTED] SDK warnings from looking up the nonexistent connection \"Fred\".\n" << flush;
     if (is_connection_open("Fred"))
     {
-        cout << "FAIL. The nonexistent connection was reported open.\n";
+        cout << "[FAIL] The nonexistent connection was reported open.\n";
         return;
     }
 
     client_a.reset();
-    cout << "Expected warnings from sending by name after closing Client A's connection.\n" << flush;
+    cout << "[EXPECTED] SDK warnings from sending by name after closing Client A's connection.\n" << flush;
     if (send_message_to(larger_message, client_name))
     {
-        cout << "FAIL. The send to the closed connection succeeded.\n";
+        cout << "[FAIL] The send to the closed connection succeeded.\n";
         return;
     }
     cout << "Both operations failed as expected.\n";
@@ -166,22 +156,19 @@ void run_tcp_networking_test()
     peer_b.reset();
     server.reset();
 
-    cout << "\nExpected errors from connecting after the server has stopped.\n" << flush;
+    cout << "\n[EXPECTED] SDK errors from connecting after the server has stopped.\n" << flush;
     if (const connection_handle probe(open_connection("tcp_demo_probe", loopback, server_port), close_connection); probe)
     {
-        cout << "FAIL. The connection succeeded after the server stopped.\n";
+        cout << "[FAIL] The connection succeeded after the server stopped.\n";
         return;
     }
     cout << "The connection was refused as expected.\n";
-
-    if (!wait_for_enter("restart the server and try a broadcast"))
-        return;
 
     cout << "\nServer restart and broadcast\n";
     server.reset(create_server("tcp_demo", server_port));
     if (!server)
     {
-        cout << "FAIL. Could not restart the server on TCP port " << server_port << ".\n";
+        cout << "[FAIL] Could not restart the server on TCP port " << server_port << ".\n";
         return;
     }
 
@@ -190,7 +177,7 @@ void run_tcp_networking_test()
         peer_b = accept_client(server.get());
     if (!peer_b)
     {
-        cout << "FAIL. Client B did not reconnect to the restarted server.\n";
+        cout << "[FAIL] Client B did not reconnect to the restarted server.\n";
         return;
     }
 
@@ -199,7 +186,7 @@ void run_tcp_networking_test()
         peer_a = accept_client(server.get());
     if (!peer_a)
     {
-        cout << "FAIL. Client A could not connect to the restarted server.\n";
+        cout << "[FAIL] Client A could not connect to the restarted server.\n";
         return;
     }
     cout << "Client B reconnected and Client A opened a fresh connection.\n";
@@ -209,6 +196,6 @@ void run_tcp_networking_test()
     if (show_received_messages("Broadcast to Client A", client_a.get(), {broadcast}) &&
         show_received_messages("Broadcast to Client B", client_b.get(), {broadcast}))
     {
-        cout << "PASS. Both clients received the broadcast. Returning to the main menu.\n";
+        cout << "[PASS] Both clients received the broadcast.\n";
     }
 }

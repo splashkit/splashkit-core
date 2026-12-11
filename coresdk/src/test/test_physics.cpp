@@ -98,7 +98,7 @@ void run_physics_test()
     
     cout << "Identity Matrix" << endl;
     cout << matrix_to_string(matrix) << endl;
-    cout << endl << " inverse " << endl;
+    cout << "\nInverse\n";
     cout << matrix_to_string(inv_matrix) << endl;
     
     matrix = scale_matrix(4);
@@ -106,9 +106,9 @@ void run_physics_test()
     
     cout << "Scale Matrix - 4x" << endl;
     cout << matrix_to_string(matrix) << endl;
-    cout << endl << " inverse " << endl;
+    cout << "\nInverse\n";
     cout << matrix_to_string(inv_matrix) << endl;
-    cout << endl << " check... " << endl;
+    cout << "\nMatrix times inverse (expected identity)\n";
     cout << matrix_to_string(matrix_multiply(matrix, inv_matrix)) << endl;
     
     matrix = rotation_matrix(45);
@@ -116,9 +116,9 @@ void run_physics_test()
     
     cout << "Rotation Matrix - 45deg" << endl;
     cout << matrix_to_string(matrix) << endl;
-    cout << endl << " inverse " << endl;
+    cout << "\nInverse\n";
     cout << matrix_to_string(inv_matrix) << endl;
-    cout << endl << " check... " << endl;
+    cout << "\nMatrix times inverse (expected identity)\n";
     cout << matrix_to_string(matrix_multiply(matrix, inv_matrix)) << endl;
     
     matrix = translation_matrix(100, -100);
@@ -126,9 +126,9 @@ void run_physics_test()
     
     cout << "Translation Matrix - 100,-100" << endl;
     cout << matrix_to_string(matrix) << endl;
-    cout << endl << " inverse " << endl;
+    cout << "\nInverse\n";
     cout << matrix_to_string(inv_matrix) << endl;
-    cout << endl << " check... " << endl;
+    cout << "\nMatrix times inverse (expected identity)\n";
     cout << matrix_to_string(matrix_multiply(matrix, inv_matrix)) << endl;
     
     cout << "Rotate 45%" << endl;
@@ -142,9 +142,9 @@ void run_physics_test()
     
     cout << "Combination" << endl;
     cout << matrix_to_string(matrix) << endl;
-    cout << endl << " inverse " << endl;
+    cout << "\nInverse\n";
     cout << matrix_to_string(inv_matrix) << endl;
-    cout << endl << " check... " << endl;
+    cout << "\nMatrix times inverse (expected identity)\n";
     cout << matrix_to_string(matrix_multiply(matrix, inv_matrix)) << endl;
     
     do_test_vector();

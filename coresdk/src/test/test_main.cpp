@@ -10,14 +10,20 @@
 
 #include "test_main.h"
 
+#include <cstdio>
 #include <iostream>
-#include <climits>
 #include <functional>
 #include <iomanip>
 #include <sstream>
 #include <utility>
 #include <string>
 #include <vector>
+
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 #ifdef __linux__
 #include <SDL2/SDL.h>
@@ -40,6 +46,32 @@ void add_test(const string &name, const function<void()> &f)
     add_test(name, [f](int) { f(); });
 }
 
+static bool has_interactive_terminal()
+{
+#ifdef _WIN32
+    const int input = _fileno(stdin);
+    const int output = _fileno(stdout);
+    return input >= 0 && output >= 0 && _isatty(input) && _isatty(output);
+#else
+    return isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
+#endif
+}
+
+static void add_test_with_result_pause(const string &name, const function<void()> &test)
+{
+    add_test(name, [test] {
+        test();
+        if (!has_interactive_terminal())
+            return;
+
+        string line;
+        do
+        {
+            cout << "Press Enter to return to the main menu." << endl;
+        } while (getline(cin, line) && !line.empty());
+    });
+}
+
 string test_image_prefix(int test_number)
 {
     ostringstream prefix;
@@ -47,30 +79,49 @@ string test_image_prefix(int test_number)
     return prefix.str();
 }
 
+int read_test_option(const char *prompt, int first, int last)
+{
+    while (true)
+    {
+        cout << prompt << flush;
+        string line;
+        if (!getline(cin, line))
+            return -1;
+
+        istringstream input(line);
+        int option;
+        char extra;
+        if (input >> option && !(input >> extra) && (option == -1 || (option >= first && option <= last)))
+            return option;
+
+        cout << "Choose one of the listed options.\n";
+    }
+}
+
 void setup_tests()
 {
     add_test("Animations", run_animation_test);
     add_test("Audio", run_audio_tests);
-    add_test("Bundles", run_bundle_test);
+    add_test_with_result_pause("Bundles", run_bundle_test);
     add_test("Camera", run_camera_test);
 
     add_test("Geometry", run_geometry_test);
     add_test("Graphics", run_graphics_test);
     add_test("Input", run_input_test);
-    add_test("Logging", run_logging_test);
+    add_test_with_result_pause("Logging", run_logging_test);
     add_test("Physics", run_physics_test);
     add_test("Shape drawing", run_shape_drawing_test);
     add_test("Sprite tests", run_sprite_test);
-    add_test("Terminal", run_terminal_test);
+    add_test_with_result_pause("Terminal", run_terminal_test);
     add_test("Text", run_text_test);
     add_test("Timers", run_timer_test);
     add_test("Windows", run_windows_tests);
     add_test("Cave Escape", test_cave_escape);
     add_test("Web Server", run_web_server_tests);
     add_test("RESTful Web Service", run_restful_web_service);
-    add_test("Network conversions", run_networking_test);
-    add_test("UDP Networking Test", run_udp_networking_test);
-    add_test("TCP Networking Test", run_tcp_networking_test);
+    add_test_with_result_pause("Network conversions", run_networking_test);
+    add_test_with_result_pause("UDP Networking Test", run_udp_networking_test);
+    add_test_with_result_pause("TCP Networking Test", run_tcp_networking_test);
     add_test("UI Tests", run_ui_test);
     add_test("GPIO - Basic Tests", run_gpio_tests);
     add_test("GPIO - Remote GPIO Tests", run_remote_gpio_tests);
@@ -89,33 +140,23 @@ int main(int argv, char **args)
     check_test_environment();
     setup_tests();
 
-    int opt = 0;
-    do
+    while (true)
     {
-        cout << "---------------------" << endl;
-        cout << " SplashKit Dev Tests " << endl;
-        cout << "---------------------" << endl;
-        cout << " -1: Quit" << endl;
+        cout << "SplashKit Dev Tests\n"
+             << "  -1: Quit\n";
 
-        for (int i = 0; i < tests.size(); ++i)
+        for (size_t i = 0; i < tests.size(); ++i)
         {
-            cout << " " << i << ": " << tests[i].first << endl;
+            cout << "  " << i << ": " << tests[i].first << '\n';
         }
 
-        cout << "---------------------" << endl;
-        cout << " Select test to run: ";
+        const int option = read_test_option("Select a test: ", 0, static_cast<int>(tests.size()) - 1);
+        if (option == -1)
+            return 0;
 
-//        cin.ignore(INT_MAX);
-        cin >> opt;
-        cin.clear();
-        cin.ignore(INT_MAX,'\n');
-
-        if (opt >= 0 && opt < tests.size())
-        {
-            tests[opt].second(opt);
-        }
-
+        cout << '\n' << tests[option].first << "\n";
+        tests[option].second(option);
         reset_quit();
-    } while (opt != -1);
-    return 0;
+        cout << '\n';
+    }
 }

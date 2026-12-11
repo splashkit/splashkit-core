@@ -8,6 +8,7 @@
 
 #include "audio.h"
 #include "music.h"
+#include "test_main.h"
 #include "utility_functions.h"
 #include "web_client.h"
 
@@ -19,21 +20,22 @@ using namespace splashkit_lib;
 
 static void run_offline_audio_test()
 {
-    cout << "Starting offline audio playback with bundled files." << endl;
+    cout << "Playing the bundled audio takes about 45 seconds.\n\n"
+         << "Audio device\n";
 
-    cout << "    Audio should be ready? " << audio_ready() << endl;
+    cout << "  Initially open: " << audio_ready() << endl;
     
-    cout << "    Closing audio..." << endl;
+    cout << "  Closing audio" << endl;
     if (audio_ready())
     {
         close_audio();
     }
 
-    cout << "    Audio should not be ready? " << audio_ready() << endl;
+    cout << "  Audio open after closing (expected 0): " << audio_ready() << endl;
 
     delay(500);
     
-    cout << "    Opening audio..." << endl;
+    cout << "  Opening audio" << endl;
     open_audio();
     if (!audio_ready())
     {
@@ -41,9 +43,10 @@ static void run_offline_audio_test()
         return;
     }
 
-    cout << "    Is audio ready? " << audio_ready() << endl;
+    cout << "  Audio open after opening (expected 1): " << audio_ready() << endl;
     
-    cout << "    Have not loaded a sound yet. Is a sound effect loaded? " << has_sound_effect("test") << endl;
+    cout << "\nSound effects\n"
+         << "  test.ogg loaded before opening (expected 0): " << has_sound_effect("test") << endl;
 
     sound_effect s1 = load_sound_effect("test", "test.ogg");
     if (!s1)
@@ -53,35 +56,35 @@ static void run_offline_audio_test()
         return;
     }
     
-    cout << "    Loaded sound effect. Is there a sound effect loaded? " << has_sound_effect("test") << endl;
+    cout << "  test.ogg loaded after opening (expected 1): " << has_sound_effect("test") << endl;
     
     play_sound_effect(s1, 1, 1.0f);
     
     delay(2000);
     
-    cout << "    Playing named sound effect once at full volume" << endl;
+    cout << "  Playing named sound effect once at full volume" << endl;
     play_sound_effect(sound_effect_named("test"), 1, 1.0f);
     
     
     delay(2000);
     
-    cout << "    Playing sound effect twice" << endl;
+    cout << "  Playing sound effect twice" << endl;
     play_sound_effect(sound_effect_named("test"), 2);
     
     delay(5000);
     
-    cout << "    Playing sound effect" << endl;
+    cout << "  Playing sound effect" << endl;
     play_sound_effect(sound_effect_named("test"), 1);
     delay(1000);
-    cout << "    Stopping sound effect" << endl;
+    cout << "  Stopping sound effect" << endl;
     stop_sound_effect(s1);
     
     sound_effect s2 = load_sound_effect("dancing","dancingFrog.wav");
-    cout << "    Fading out sound effect over 2 seconds" << endl;
+    cout << "  Fading out sound effect over 2 seconds" << endl;
     play_sound_effect(s2);
     fade_sound_effect_out(s2, 2000);
     delay(3000);
-    cout << "    Fading out all sound effects over 5 seconds" << endl;
+    cout << "  Fading out all sound effects over 5 seconds" << endl;
     play_sound_effect(s2);
     fade_all_sound_effects_out(5000);
     
@@ -102,37 +105,38 @@ static void run_offline_audio_test()
         return;
     }
     
-    cout << "    Playing music..." << endl;
+    cout << "\nMusic\n"
+         << "  Playing music" << endl;
     play_music(dance, 1, 1.0f);
     
     delay(5000);
     
-    cout << "    Pausing music..." << endl;
+    cout << "  Pausing music" << endl;
     pause_music();
     
     delay(2000);
     
-    cout << "    Resuming music..." << endl;
+    cout << "  Resuming music" << endl;
     resume_music();
     
     delay(5000);
     
-    cout << "    Stopping music..." << endl;
+    cout << "  Stopping music" << endl;
     stop_music();
     
     delay(2000);
-    cout << "    Fading in music over 2 secs..." << endl;
+    cout << "  Fading in music over 2 seconds" << endl;
     fade_music_in("dance", 2000);
     delay(5000);
-    cout << "    Fading out music over 5 secs..." << endl;
+    cout << "  Fading out music over 5 seconds" << endl;
     fade_music_out(5000);
     delay(5000);
     free_music(dance);
 
-    cout << "    Closing audio..." << endl;
+    cout << "\nClosing audio" << endl;
     close_audio();
 
-    cout << "    Is audio ready? " << audio_ready() << endl;
+    cout << "Audio open after closing (expected 0): " << audio_ready() << endl;
 
     cout << "Offline audio test finished." << endl;
 }
@@ -191,35 +195,13 @@ static void run_audio_download_test()
 
 void run_audio_tests()
 {
-    cout << "=== Audio Tests ===\n"
-         << "-1: Back to the main menu\n"
-         << " 0: Offline playback with bundled audio\n"
-         << " 1: Download and play audio from GitHub (requires internet)\n";
+    cout << "  -1: Back to the main menu\n"
+         << "  0: Offline playback with bundled audio\n"
+         << "  1: Download and play audio from GitHub (requires internet)\n";
 
-    while (true)
-    {
-        cout << "Select audio test: ";
-        string line;
-        if (!getline(cin, line))
-        {
-            return;
-        }
-
-        const string option = trim(line);
-        if (option == "-1")
-        {
-            return;
-        }
-        if (option == "0")
-        {
-            run_offline_audio_test();
-            return;
-        }
-        if (option == "1")
-        {
-            run_audio_download_test();
-            return;
-        }
-        cout << "Choose 0 or 1, or -1 to go back.\n";
-    }
+    const int option = read_test_option("Select an audio test: ", 0, 1);
+    if (option == 0)
+        run_offline_audio_test();
+    else if (option == 1)
+        run_audio_download_test();
 }

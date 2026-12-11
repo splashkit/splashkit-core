@@ -14,6 +14,7 @@
 
 std::string test_image_prefix(int test_number);
 void check_test_environment();
+int read_test_option(const char *prompt, int first, int last);
 
 void run_shape_drawing_test(int test_number);
 void run_animation_test();

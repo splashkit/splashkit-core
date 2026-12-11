@@ -35,7 +35,7 @@ void run_windows_tests()
     }
 
     const auto draw_to_window = option_draw_to(win);
-    cout << "Expect one warning when drawing the deliberately missing bitmap 'fred'." << endl;
+    cout << "[EXPECTED] SDK warning when drawing the deliberately missing bitmap 'fred'." << endl;
     draw_bitmap("fred", 75, 100, draw_to_window);
     cout << "Close the Hello World window to return to the main menu." << endl;
 

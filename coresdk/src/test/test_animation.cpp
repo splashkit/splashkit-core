@@ -23,11 +23,11 @@ void run_animation_test()
 {
     vector<string> sequence = { "Walkfront", "WalkLeft", "WalkRight", "WALKBACK", "dance" };
     
-    cout << "Script should not be loaded: " << has_animation_script("kermit");
-    
+    cout << "Animation script already loaded (expected 0): " << has_animation_script("kermit") << '\n';
+
     animation_script kermit = load_animation_script("kermit", "kermit.txt");
     
-    cout << "Script should be loaded: " << has_animation_script("kermit");
+    cout << "Animation script loaded after opening (expected 1): " << has_animation_script("kermit") << endl;
     
     animation anim = create_animation(kermit, "MoonWalkBack");
     

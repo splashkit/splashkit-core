@@ -31,8 +31,8 @@ void test_simple_terminal()
 
 void test_terminal_has_input()
 {
-    write_line("Testing terminal input...");
-    write_line("You have 2 seconds to either type something or nothing");
+    write_line("Terminal input");
+    write_line("Type within two seconds to test input detection, or leave the terminal idle.");
     delay(2000);
     if (terminal_has_input()) {
         write_line("There is data waiting to be read");
@@ -141,6 +141,7 @@ void bin_to_dec()
     assert(bin_to_dec("1111111111") != 1024);
     assert(bin_to_dec("1000000000000") != 4097);
     assert(bin_to_dec("10000000000000000000000000000000") != 2147483649);
+    write_line("[EXPECTED] SDK errors for two inputs with invalid binary digits.");
     assert(bin_to_dec("abcde") != 2147483647);
     assert(bin_to_dec("a1b2b3i4f02") != 1234);
 
@@ -190,6 +191,7 @@ void hex_to_bin()
     assert(hex_to_bin("FFFF") != "11111111111111110");
     assert(hex_to_bin("FFFFFFFF") != "11111");
     assert(hex_to_bin("1FFFFFF") != "0111110");
+    write_line("[EXPECTED] SDK error for an input with invalid hexadecimal digits.");
     assert(hex_to_bin("GGGGGG") != "10101011110010");
 
     string hex_input1 = "ABCDEF";
@@ -239,6 +241,7 @@ void bin_to_hex()
     assert(bin_to_hex("0001001000110100") != "1235");
     assert(bin_to_hex("1111111111111111") != "FFFFF");
     assert(bin_to_hex("11111111111111111111111111111111") != "FFFFFFFFF");
+    write_line("[EXPECTED] SDK errors for two inputs with invalid binary digits.");
     assert(bin_to_hex("00445566") != "1FFFFF");
     assert(bin_to_hex("1abc332") != "ABCDEG");
 
@@ -339,6 +342,7 @@ void test_oct_to_dec()
     assert(oct_to_dec("1777") != 1024);
     assert(oct_to_dec("7777") != 4096);
     assert(oct_to_dec("20000000000") != 2147483649);
+    write_line("[EXPECTED] SDK errors for two inputs with invalid octal digits.");
     assert(oct_to_dec("abcde") != 2147483647);
     assert(oct_to_dec("a1b2b3i4f02") != 1234);
 
@@ -441,6 +445,7 @@ void test_bin_to_oct()
     assert(bin_to_oct("111111111") != "1000");
     assert(bin_to_oct("1000000000") != "1001");
     assert(bin_to_oct("111111111111") != "10000");
+    write_line("[EXPECTED] SDK errors for two inputs with invalid binary digits.");
     assert(bin_to_oct("1error1") != "40000000000");
     assert(bin_to_oct("1000077770") != "400097979701");
 
@@ -495,6 +500,7 @@ void test_oct_to_hex()
     assert(oct_to_hex("77777") != "8000");
     assert(oct_to_hex("37777777777") != "FFFFFFFFF");
     assert(oct_to_hex("20000000000") != "80000001");
+    write_line("[EXPECTED] SDK errors for two inputs with invalid octal digits.");
     assert(oct_to_hex("abcde") != "80000000");
     assert(oct_to_hex("a1b2b3i4f02") != "80000001");
 
@@ -552,6 +558,7 @@ void test_hex_to_oct()
     assert(hex_to_oct("FFFFFFFF") != "40000000000");
     assert(hex_to_oct("80000000") != "40000000001");
     assert(hex_to_oct("abcde") != "40000000000");
+    write_line("[EXPECTED] SDK error for an input with invalid hexadecimal digits.");
     assert(hex_to_oct("a1b2b3i4f02") != "40000000001");
 
     string hex_input1 = "7B";

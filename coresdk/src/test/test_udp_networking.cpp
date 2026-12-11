@@ -5,64 +5,85 @@
 //  Ported by James Armstrong on 15/09/2016.
 //
 
-#include <iostream>
-#include <limits>
-
-#include "easylogging++.h"
-
 #include "networking.h"
+#include "utility_functions.h"
 #include "utils.h"
 
-const int LISTEN_PORTB = 5000;
+#include <iostream>
 
 using namespace splashkit_lib;
 using namespace std;
 
-static void wait_for_enter()
-{
-    cout << "Press Enter to continue." << endl;
-    cin.ignore(numeric_limits<streamsize>::max(), '\n');
-}
-
 void run_udp_networking_test()
 {
-    cout << "Listening for UDP connections on port " << LISTEN_PORTB << endl;
-    server_socket server = create_server("MyServer", LISTEN_PORTB, UDP);
-    wait_for_enter();
+    constexpr unsigned short port = 5000;
+    cout << "Exchanging UDP messages on 127.0.0.1:" << port << ".\n";
 
-    cout << "Creating connection to send data to server" << endl;
-    connection to_server = open_connection("to_server", "127.0.0.1", LISTEN_PORTB, UDP);
-    wait_for_enter();
+    const auto server = create_server("udp_demo", port, UDP);
+    if (!server)
+    {
+        cout << "[FAIL] Could not listen on UDP port " << port << ".\n";
+        return;
+    }
+    const auto close_listener = finally([server] { close_server(server); });
 
-    cout << "Sending message to server" << endl;
-    send_message_to("Hello UDP", to_server);
+    const auto to_server = open_connection("udp_demo_client", "127.0.0.1", port, UDP);
+    if (!to_server)
+    {
+        cout << "[FAIL] Could not open the UDP client.\n";
+        return;
+    }
+    const auto close_client = finally([to_server] { close_connection(to_server); });
+
+    cout << "\nMessage exchange\n";
+    const string request = "Hello UDP";
+    if (!send_message_to(request, to_server))
+    {
+        cout << "[FAIL] Could not send the client message.\n";
+        return;
+    }
+
     delay(1000);
-
-    cout << "Checking activity" << endl;
     check_network_activity();
-    cout << "Server got message: " << has_messages(server) << endl;
-    message msg = read_message(server);
-    cout << "Message " << message_data(msg) << endl;
-    wait_for_enter();
+    const auto incoming = read_message(server);
+    if (!incoming)
+    {
+        cout << "[FAIL] The server received no message.\n";
+        return;
+    }
+    const string payload = message_data(incoming);
+    const string client_host = message_host(incoming);
+    const auto client_port = message_port(incoming);
+    close_message(incoming);
+    if (payload != request)
+    {
+        cout << "[FAIL] The server received a different message from the one sent.\n";
+        return;
+    }
+    cout << "  Server received \"" << payload << "\".\n";
 
-    cout << "Sending message to client " << message_host(msg) << ":" << message_port(msg) << endl;
-    connection to_client = open_connection("to_client", message_host(msg), message_port(msg), UDP);
-    close_message(msg);
+    const auto to_client = open_connection("udp_demo_reply", client_host, client_port, UDP);
+    if (!to_client)
+    {
+        cout << "[FAIL] Could not open the UDP reply connection.\n";
+        return;
+    }
+    const auto close_reply = finally([to_client] { close_connection(to_client); });
 
-    cout << "Connection created" << endl;
-    send_message_to("Hello Client", to_client);
+    const string reply = "Hello Client";
+    if (!send_message_to(reply, to_client))
+    {
+        cout << "[FAIL] Could not send the server reply.\n";
+        return;
+    }
+
     delay(100);
     check_network_activity();
-
-    cout << "Client got message " << has_messages("to_server") << endl;
-    cout << "Message " << read_message_data(to_server) << endl;
-
-    close_connection(to_server);
-
-    cout << "Closing UDP socket on port " << LISTEN_PORTB << endl;
-    close_server(server);
-
-    cout << "Close all" << endl;
-    close_all_connections();
-    close_all_servers();
+    if (!has_messages(to_server) || read_message_data(to_server) != reply)
+    {
+        cout << "[FAIL] The client did not receive the expected reply.\n";
+        return;
+    }
+    cout << "  Client received \"" << reply << "\".\n"
+         << "[PASS] Both UDP messages matched.\n";
 }

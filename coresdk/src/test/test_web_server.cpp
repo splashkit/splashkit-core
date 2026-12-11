@@ -6,6 +6,7 @@
 //
 
 #include "json.h"
+#include "test_main.h"
 #include "utils.h"
 #include "web_server.h"
 
@@ -13,7 +14,6 @@
 #include <initializer_list>
 #include <iostream>
 #include <memory>
-#include <sstream>
 #include <utility>
 #include <vector>
 
@@ -138,37 +138,13 @@ void run_web_server_tests()
         {"Send JSON Response", test_send_json_response},
     }};
 
-    cout << "=== Web Server Tests ===\n"
-         << "-1: Back to the main menu\n";
+    cout << "  -1: Back to the main menu\n";
     for (size_t i = 0; i < tests.size(); ++i)
     {
-        cout << i << ": " << tests[i].first << "\n";
+        cout << "  " << i << ": " << tests[i].first << "\n";
     }
 
-    while (true)
-    {
-        cout << "Select web server test: ";
-        string line;
-        if (!getline(cin, line))
-        {
-            return;
-        }
-
-        istringstream input(line);
-        int option;
-        char extra;
-        if (input >> option && !(input >> extra))
-        {
-            if (option == -1)
-            {
-                return;
-            }
-            if (option >= 0 && static_cast<size_t>(option) < tests.size())
-            {
-                tests[option].second();
-                return;
-            }
-        }
-        cout << "Choose a listed number, or -1 to go back.\n";
-    }
+    const int option = read_test_option("Select a web server test: ", 0, static_cast<int>(tests.size()) - 1);
+    if (option != -1)
+        tests[option].second();
 }

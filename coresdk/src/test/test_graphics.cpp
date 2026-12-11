@@ -145,8 +145,8 @@ void run_graphics_test(int test_number)
         display d = display_details(i);
         cout << "Display " << i << endl;
         cout << "  name: " << display_name(d) << endl;
-        cout << "     @: " << display_x(d) << "," << display_y(d) << endl;
-        cout << "     s: " << display_width(d) << "x" << display_height(d) << endl;
+        cout << "  position: " << display_x(d) << "," << display_y(d) << endl;
+        cout << "  size: " << display_width(d) << "x" << display_height(d) << endl;
         cout << "------------------------" << endl;
     }
     
