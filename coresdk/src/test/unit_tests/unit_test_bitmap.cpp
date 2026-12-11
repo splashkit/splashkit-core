@@ -10,9 +10,9 @@
 #include "resources.h"
 #include "web_client.h"
 
+#include "loopback_file_server.h"
 #include "logging_handling.h"
 
-#include <civetweb.h>
 #include <memory>
 
 using namespace splashkit_lib;
@@ -64,28 +64,13 @@ TEST_CASE("can detect non-existent bitmap")
 
 TEST_CASE("can download a bitmap over loopback", "[bitmap][download_bitmap]")
 {
-    const string image_directory = path_to_resources(IMAGE_RESOURCE);
-    // Serve the bundled PNG as a file so its binary contents are preserved.
-    const char *options[] = {
-        "listening_ports", "127.0.0.1:0",
-        "document_root", image_directory.c_str(),
-        "enable_directory_listing", "no",
-        "request_timeout_ms", "3000",
-        nullptr,
-    };
-    const std::unique_ptr<mg_context, decltype(&mg_stop)> server(mg_start(nullptr, nullptr, options), mg_stop);
-    REQUIRE(server);
-
-    mg_server_ports address{};
-    REQUIRE(mg_get_server_ports(server.get(), 1, &address) == 1);
-    REQUIRE(address.port > 0);
-    const auto port = static_cast<unsigned short>(address.port);
+    const auto server = start_loopback_file_server(path_to_resources(IMAGE_RESOURCE));
     const string name = "loopback_bitmap_download";
     using bitmap_handle = std::unique_ptr<_bitmap_data, decltype(&free_bitmap)>;
 
     SECTION("downloads and decodes a bundled PNG")
     {
-        const bitmap_handle image(download_bitmap(name, "http://127.0.0.1/frog.png", port), free_bitmap);
+        const bitmap_handle image(download_bitmap(name, "http://127.0.0.1/frog.png", server.port), free_bitmap);
         REQUIRE(image);
         CHECK(bitmap_width(image.get()) == FROG_WIDTH);
         CHECK(bitmap_height(image.get()) == FROG_HEIGHT);
@@ -95,7 +80,7 @@ TEST_CASE("can download a bitmap over loopback", "[bitmap][download_bitmap]")
     SECTION("an HTTP 404 leaves no loaded bitmap")
     {
         disable_logging(WARNING);
-        const bitmap_handle image(download_bitmap(name, "http://127.0.0.1/sktest-missing-image.png", port), free_bitmap);
+        const bitmap_handle image(download_bitmap(name, "http://127.0.0.1/sktest-missing-image.png", server.port), free_bitmap);
         enable_logging(WARNING);
         CHECK(image == nullptr);
         CHECK_FALSE(has_bitmap(name));
