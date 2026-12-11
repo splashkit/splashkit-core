@@ -1,9 +1,11 @@
-#include "catch.hpp"
-
 #include "networking.h"
 
 #include "backend_types.h"
 #include "logging_handling.h"
+#include "utility_functions.h"
+
+// Include Catch2 after Easylogging++ so Catch2's INFO macro stays defined.
+#include "catch.hpp"
 
 #include <chrono>
 #include <array>
@@ -231,7 +233,7 @@ TEST_CASE("can exchange UDP messages over loopback", "[networking][udp]")
     REQUIRE(read_message_data(client.get()) == "Hello Client");
 }
 
-TEST_CASE("can convert network data")
+TEST_CASE("can convert network data", "[networking][network-conversions]")
 {
     close_all_servers();
     close_all_connections();
@@ -269,6 +271,7 @@ TEST_CASE("can convert network data")
         REQUIRE(ipv4_to_hex("127.0.0.1") == "0x7F000001");
         REQUIRE(ipv4_to_hex("255.255.255.255") == "0xFFFFFFFF");
         REQUIRE(ipv4_to_hex("0.0.0.0") == "0x00000000");
+        REQUIRE(ipv4_to_hex("127.0.0") == "0x7F000000");
         REQUIRE(ipv4_to_hex("....") == "0x00000000");
         REQUIRE(ipv4_to_hex("") == "0x00000000");
         REQUIRE_THROWS(ipv4_to_hex("a.b.c.d"));
@@ -286,8 +289,10 @@ TEST_CASE("can convert network data")
     SECTION("Testing dec_to_ipv4: can convert decimal to ipv4")
     {
         REQUIRE(dec_to_ipv4(2130706433) == "127.0.0.1");
+        REQUIRE(dec_to_ipv4(ipv4_to_dec("127.0.0")) == "127.0.0.0");
         REQUIRE(dec_to_ipv4(ipv4_to_dec("127,0.0")) == "127.0.0.0");
         REQUIRE(dec_to_ipv4(0) == "0.0.0.0");
+        REQUIRE(dec_to_ipv4(4000) == "0.0.15.160");
         REQUIRE(dec_to_ipv4(ipv4_to_dec("")) == "0.0.0.0");
         REQUIRE(dec_to_ipv4(4294967295) == "255.255.255.255");
     }
@@ -326,5 +331,96 @@ TEST_CASE("can convert network data")
         REQUIRE_FALSE(is_valid_ipv4(""));                // Empty string
         REQUIRE_FALSE(is_valid_ipv4("abc.def.ghi.jkl")); // Letters
         REQUIRE_FALSE(is_valid_ipv4("192,168,1,1"));     // Wrong separator
+    }
+}
+
+TEST_CASE("can convert between MAC addresses and hexadecimal", "[networking][network-conversions]")
+{
+    SECTION("valid MAC addresses and hex strings convert exactly in both directions")
+    {
+        const struct
+        {
+            const char *mac;
+            const char *hex;
+        } conversions[] = {
+            {"00:00:00:00:00:00", "0x000000000000"},
+            {"FF:FF:FF:FF:FF:FF", "0xFFFFFFFFFFFF"},
+            {"12:34:56:78:9A:BC", "0x123456789ABC"},
+            {"AB:CD:EF:12:34:56", "0xABCDEF123456"},
+            {"01:23:45:67:89:AB", "0x0123456789AB"},
+            {"DE:AD:BE:EF:00:01", "0xDEADBEEF0001"},
+        };
+
+        for (const auto &[mac, hex] : conversions)
+        {
+            CAPTURE(mac, hex);
+            CHECK(mac_to_hex(mac) == hex);
+            CHECK(hex_to_mac(hex) == mac);
+        }
+    }
+
+    SECTION("invalid conversions return an empty string")
+    {
+        // Both conversion functions log an error for these inputs.
+        disable_logging(ERROR);
+        const auto restore_logging = finally([] { enable_logging(ERROR); });
+
+        SECTION("malformed MAC addresses")
+        {
+            CHECK(mac_to_hex("01:23:45:67:89").empty());
+            CHECK(mac_to_hex("01:23:45:AB").empty());
+            CHECK(mac_to_hex("01:23:45:67:89:AB:CD").empty());
+            CHECK(mac_to_hex("01:23:67:89:AB").empty());
+            CHECK(mac_to_hex("0000").empty());
+            CHECK(mac_to_hex("01:23:45:67:89:GG").empty());
+            CHECK(mac_to_hex("01-23-45-67-89-AB").empty());
+        }
+
+        SECTION("hex strings with the wrong length or a missing prefix")
+        {
+            CHECK(hex_to_mac("0x123456789AB").empty());
+            CHECK(hex_to_mac("0x123456789ABCD").empty());
+            CHECK(hex_to_mac("000000000000").empty());
+        }
+    }
+}
+
+TEST_CASE("can validate MAC addresses", "[networking][network-conversions]")
+{
+    SECTION("accepts six colon-separated pairs of hexadecimal digits")
+    {
+        CHECK(is_valid_mac("00:00:00:00:00:00"));
+        CHECK(is_valid_mac("FF:FF:FF:FF:FF:FF"));
+        CHECK(is_valid_mac("12:34:56:78:9A:BC"));
+        CHECK(is_valid_mac("AB:CD:EF:12:34:56"));
+        CHECK(is_valid_mac("01:23:45:67:89:AB"));
+        CHECK(is_valid_mac("DE:AD:BE:EF:00:01"));
+    }
+
+    SECTION("rejects the wrong number of digits or pairs")
+    {
+        CHECK_FALSE(is_valid_mac("00:00:00:00:00:0"));
+        CHECK_FALSE(is_valid_mac("FF:FF:FF:FF:FF:F"));
+        CHECK_FALSE(is_valid_mac("12:34:56:78:9A:B"));
+        CHECK_FALSE(is_valid_mac("AB:CD:EF:12:34:5"));
+        CHECK_FALSE(is_valid_mac("AB:CD:EF:12:34:567"));
+        CHECK_FALSE(is_valid_mac("AB:CD:EF:12:34"));
+        CHECK_FALSE(is_valid_mac("00:00:00:00:00"));
+        CHECK_FALSE(is_valid_mac("00:00:00:00:00:00:00"));
+    }
+
+    SECTION("rejects non-hexadecimal characters")
+    {
+        CHECK_FALSE(is_valid_mac("GG:00:00:00:00:00"));
+        CHECK_FALSE(is_valid_mac("00:00:00:00:00:GG"));
+        CHECK_FALSE(is_valid_mac("ZZ:ZZ:ZZ:ZZ:ZZ:ZZ"));
+        CHECK_FALSE(is_valid_mac("12:34:56:78:9A:BG"));
+    }
+
+    SECTION("rejects the wrong separators or no separators")
+    {
+        CHECK_FALSE(is_valid_mac("00-00-00-00-00-00"));
+        CHECK_FALSE(is_valid_mac("0000.0000.0000"));
+        CHECK_FALSE(is_valid_mac("000000000000"));
     }
 }
