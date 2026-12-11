@@ -57,7 +57,7 @@ void run_animation_test()
             it++;
         }
         
-        refresh_screen();
+        refresh_screen(60);
         
         if (quit_requested() ) break;
     }
