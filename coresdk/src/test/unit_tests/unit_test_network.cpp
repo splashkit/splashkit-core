@@ -102,6 +102,7 @@ TEST_CASE("can communicate with server", "[networking]")
     {
         const string SERVER_NAME = "test_server_3";
         const string CONNECTION_NAME = "test_connection";
+        const string LOOPBACK = "127.0.0.1";
         const server_handle server(create_server(SERVER_NAME, PORT, TCP), close_server);
         REQUIRE(server);
         REQUIRE(has_server(SERVER_NAME));
@@ -113,7 +114,7 @@ TEST_CASE("can communicate with server", "[networking]")
         REQUIRE_FALSE(has_new_connections());
 
         connection_handle peer(nullptr, close_connection);
-        const connection_handle client(open_connection(CONNECTION_NAME, "127.0.0.1", PORT, TCP), close_connection);
+        connection_handle client(open_connection(CONNECTION_NAME, LOOPBACK, PORT, TCP), close_connection);
         REQUIRE(client);
         REQUIRE(has_connection(CONNECTION_NAME));
         REQUIRE(is_connection_open(client.get()));
@@ -130,20 +131,64 @@ TEST_CASE("can communicate with server", "[networking]")
         REQUIRE(fetch_new_connection(server.get()) == peer.get());
         REQUIRE_FALSE(server_has_new_connection(server.get()));
 
-        // Queue the messages before polling the receiver. The large payload spans multiple SDK reads.
-        const std::array<string, 3> payloads = {"first message", string(876, 'A'), "last message"};
-        for (const auto &payload : payloads)
+        SECTION("preserves message framing")
         {
-            REQUIRE(send_message_to(payload, client.get()));
+            // Queue the messages before polling the receiver. The large payload spans multiple SDK reads.
+            const std::array<string, 3> payloads = {"first message", string(876, 'A'), "last message"};
+            for (const auto &payload : payloads)
+            {
+                REQUIRE(send_message_to(payload, client.get()));
+            }
+
+            for (std::size_t index = 0; index < payloads.size(); ++index)
+            {
+                INFO("Waiting up to " << network_timeout.count() << " seconds for TCP message " << index + 1);
+                REQUIRE(wait_for_message(peer.get()));
+                REQUIRE(read_message_data(peer.get()) == payloads[index]);
+            }
+            REQUIRE_FALSE(has_messages(peer.get()));
         }
 
-        for (std::size_t index = 0; index < payloads.size(); ++index)
+        SECTION("detects a client disconnect when sending from the server")
         {
-            INFO("Waiting up to " << network_timeout.count() << " seconds for TCP message " << index + 1);
-            REQUIRE(wait_for_message(peer.get()));
-            REQUIRE(read_message_data(peer.get()) == payloads[index]);
+            client.reset();
+            REQUIRE_FALSE(has_connection(CONNECTION_NAME));
+
+            // TCP may briefly accept writes while the remote close propagates.
+            INFO("Waiting up to " << network_timeout.count() << " seconds for a server send to fail");
+            REQUIRE(wait_for_network([&peer] {
+                return !send_message_to("Send after the client disconnects", peer.get());
+            }));
+            CHECK_FALSE(is_connection_open(peer.get()));
         }
-        REQUIRE_FALSE(has_messages(peer.get()));
+
+        SECTION("accepts a replacement client without restarting the server")
+        {
+            client.reset();
+            peer.reset();
+            REQUIRE_FALSE(has_connection(CONNECTION_NAME));
+            REQUIRE(connection_count(server.get()) == 0);
+
+            client.reset(open_connection(CONNECTION_NAME, LOOPBACK, PORT, TCP));
+            REQUIRE(client);
+            {
+                INFO("Waiting up to " << network_timeout.count() << " seconds for the server to accept the replacement client");
+                REQUIRE(wait_for_network([&server] { return accept_new_connection(server.get()); }));
+            }
+            peer.reset(fetch_new_connection(server.get()));
+            REQUIRE(peer);
+            CHECK(connection_count(server.get()) == 1);
+
+            const string request = "Hello from the replacement client";
+            REQUIRE(send_message_to(request, client.get()));
+            REQUIRE(wait_for_message(peer.get()));
+            CHECK(read_message_data(peer.get()) == request);
+
+            const string reply = "Hello from the same server";
+            REQUIRE(send_message_to(reply, peer.get()));
+            REQUIRE(wait_for_message(client.get()));
+            CHECK(read_message_data(client.get()) == reply);
+        }
     }
     SECTION("can communicate with a UDP server")
     {

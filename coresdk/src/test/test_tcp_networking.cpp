@@ -1,192 +1,214 @@
 //
-//  test_udp_networking.cpp
+//  test_tcp_networking.cpp
 //  splashkit
 //
 //  Ported by James Armstrong on 15/09/2016.
 //
 
-#include <iostream>
-
-#include "easylogging++.h"
-
 #include "networking.h"
 #include "utils.h"
 
-const int SERVER1_PORT = 5000;
-const int SERVER2_PORT = SERVER1_PORT + 1;
+#include <chrono>
+#include <iomanip>
+#include <initializer_list>
+#include <iostream>
+#include <memory>
+#include <string>
 
 using namespace splashkit_lib;
 using namespace std;
 
-server_socket svr;
-connection lConA, lConB, lTmp, lTmpA;
-bool lMskReceived = false;
-message msk;
-
-void pause_test()
+namespace
 {
-    cout << "Please enter to continue;";
-    char input;
-    cin >> input;
-}
+    constexpr unsigned short server_port = 5000;
+    constexpr auto loopback = "127.0.0.1";
+    constexpr auto client_name = "tcp_demo_client";
+    constexpr auto named_client = "ToSvr";
+    constexpr auto network_timeout = chrono::seconds(2);
 
-void check_messages()
-{
-    cout << "Checking for messages" << endl;
-    check_network_activity();
+    using server_handle = unique_ptr<sk_server_data, bool (*)(server_socket)>;
+    using connection_handle = unique_ptr<sk_connection_data, bool (*)(connection)>;
 
-
-    if (has_messages())
+    bool wait_for_enter(const char *next_step)
     {
-        cout << "Reading messages received for client" << endl;
-        while (has_messages(lConA))
+        cout << "\nPress Enter to " << next_step << "." << endl;
+        string input;
+        return static_cast<bool>(getline(cin, input));
+    }
+
+    template <typename Predicate>
+    bool wait_for_network(Predicate ready)
+    {
+        const auto deadline = chrono::steady_clock::now() + network_timeout;
+        do
         {
-            msk = read_message(lConA);
-            cout << " -> " << message_data(msk) << " from " << message_host(msk) << ":" << message_port(msk) << endl;
-            close_message(msk);
+            if (ready())
+                return true;
+            delay(1);
+        } while (chrono::steady_clock::now() < deadline);
+
+        return false;
+    }
+
+    connection_handle accept_client(server_socket server)
+    {
+        const bool accepted = wait_for_network([server] { return accept_new_connection(server); });
+        return {accepted ? fetch_new_connection(server) : nullptr, close_connection};
+    }
+
+    bool show_received_messages(const char *route, connection receiver, initializer_list<string> expected)
+    {
+        const bool received = wait_for_network([receiver, expected] {
+            check_network_activity();
+            return message_count(receiver) >= expected.size();
+        });
+        const auto count = message_count(receiver);
+        if (!received || count != expected.size())
+        {
+            cout << "FAIL. " << route << " expected " << expected.size() << " messages and received " << count << ".\n";
+            return false;
         }
 
-        cout << "Reading messages received for ToSvr client" << endl;
-        while (has_messages("ToSvr"))
+        for (const auto &payload : expected)
         {
-            msk = read_message("ToSvr");
-            cout << " -> " << message_data(msk) << " from " << message_host(msk) << ":" << message_port(msk) << endl;
-            close_message(msk);
-        }
-
-        for (int i = 0; i < connection_count(svr); ++i)
-        {
-            lTmp = retrieve_connection(svr, i);
-            if (has_messages(lTmp))
+            const string actual = read_message_data(receiver);
+            if (actual != payload)
             {
-                cout << " -> " << read_message_data(lTmp) << " from " << connection_port(lTmp) << endl;
+                cout << "FAIL. " << route << " received different content (expected " << payload.size()
+                     << " bytes, got " << actual.size() << ").\n";
+                return false;
+            }
+            cout << "  " << route << " matched " << actual.size() << " bytes";
+            if (actual.size() <= 40)
+                cout << ' ' << quoted(actual);
+            cout << '\n';
+        }
+
+        return true;
+    }
+
+    template <typename Sender>
+    bool exchange_messages(const char *route, Sender sender, connection receiver, initializer_list<string> payloads)
+    {
+        for (const auto &payload : payloads)
+        {
+            if (!send_message_to(payload, sender))
+            {
+                cout << "FAIL. " << route << " could not send a " << payload.size() << "-byte message.\n";
+                return false;
             }
         }
-
-        pause_test();
-    }
-    else
-    {
-        cout << "No messages received" << endl;
+        return show_received_messages(route, receiver, payloads);
     }
 }
 
 void run_tcp_networking_test()
 {
-    cout << "Starting" << endl;
+    cout << "TCP loopback demo\n"
+         << "Two local clients connect to the TCP server at " << loopback << ':' << server_port << ".\n";
 
-    svr = create_server("svr1", SERVER1_PORT);
-    create_server("svr2", SERVER2_PORT);
+    server_handle server(create_server("tcp_demo", server_port), close_server);
+    if (!server)
+    {
+        cout << "FAIL. Could not listen on TCP port " << server_port << ".\n";
+        return;
+    }
 
-    cout << "Listening on " << SERVER1_PORT << " and " << SERVER2_PORT << "." << endl;
-    pause_test();
+    connection_handle client_a(open_connection(client_name, loopback, server_port), close_connection);
+    auto peer_a = client_a ? accept_client(server.get()) : connection_handle(nullptr, close_connection);
+    if (!peer_a)
+    {
+        cout << "FAIL. The server did not accept Client A.\n";
+        return;
+    }
 
-    //cout << "Attempting to open connection twice (should fail):  "<<  Assigned(CreateServer("svr3 " <<  SERVER2_PORT)));
+    const connection_handle client_b(open_connection(named_client, loopback, server_port), close_connection);
+    auto peer_b = client_b ? accept_client(server.get()) : connection_handle(nullptr, close_connection);
+    if (!peer_b)
+    {
+        cout << "FAIL. The server did not accept Client B.\n";
+        return;
+    }
+    cout << "The server accepted both clients. Each received message is checked against what was sent.\n";
 
-    cout << "Connecting to Port (x2)  " <<  SERVER1_PORT << endl;
-    lConA = open_connection("lConA", "127.0.0.1", SERVER1_PORT);
-    open_connection("ToSvr", "127.0.0.1", SERVER1_PORT);
+    const string long_message(505, '7');
+    const string larger_message(876, 'A');
+    cout << "\nMessage exchange\n";
+    if (!exchange_messages("Client A to server", client_a.get(), peer_a.get(),
+                           {"Hello Server", long_message, "1234567", "0987654", larger_message}) ||
+        !exchange_messages("Client B to server", named_client, peer_b.get(), {"Hello from the named client"}) ||
+        !exchange_messages("Server to Client A", peer_a.get(), client_a.get(),
+                           {long_message, "Hello Client", larger_message}))
+    {
+        return;
+    }
 
-    cout << "ToSvr is open:  " <<  is_connection_open("ToSvr") << endl;
-    cout << "Fred is open:  " <<  is_connection_open("Fred") << endl;
+    if (!wait_for_enter("try the expected failures"))
+        return;
 
-    check_network_activity();
+    cout << "Expected warnings from looking up the nonexistent connection \"Fred\".\n" << flush;
+    if (is_connection_open("Fred"))
+    {
+        cout << "FAIL. The nonexistent connection was reported open.\n";
+        return;
+    }
 
-    cout << "Are there new connections?  " <<  has_new_connections() << endl;
-    cout << "New Connection to  " <<  SERVER1_PORT << ":  " <<  server_has_new_connection(svr) << endl;
-    cout << " Number of connections:  " <<  connection_count(svr) << endl;
+    client_a.reset();
+    cout << "Expected warnings from sending by name after closing Client A's connection.\n" << flush;
+    if (send_message_to(larger_message, client_name))
+    {
+        cout << "FAIL. The send to the closed connection succeeded.\n";
+        return;
+    }
+    cout << "Both operations failed as expected.\n";
 
-    lConB = last_connection(svr);
+    peer_a.reset();
+    peer_b.reset();
+    server.reset();
 
-    check_network_activity();
-    cout << "Are there new connections?  " <<  has_new_connections() << endl;
-    cout << "New Connection to  " <<  SERVER1_PORT << ":  " <<  server_has_new_connection(svr) << endl;
-    cout << " Number of connections:  " <<  connection_count(svr) << endl;
+    cout << "\nExpected errors from connecting after the server has stopped.\n" << flush;
+    if (const connection_handle probe(open_connection("tcp_demo_probe", loopback, server_port), close_connection); probe)
+    {
+        cout << "FAIL. The connection succeeded after the server stopped.\n";
+        return;
+    }
+    cout << "The connection was refused as expected.\n";
 
-    pause_test();
-    cout << "Checking for messages -- shouldn't be any" << endl;
-    check_messages();
+    if (!wait_for_enter("restart the server and try a broadcast"))
+        return;
 
-    cout << "Sending messages" << endl;
-    send_message_to("To server --> from client", lConA);
-    send_message_to("How are you :)", lConA);
-    send_message_to("To server --> from named client", "ToSvr");
-    send_message_to(string(509 - 4, '7'), lConA);
-    send_message_to("1234567", lConA);
-    send_message_to("0987654", lConA);
-    send_message_to(string(876, 'A'), lConA);
+    cout << "\nServer restart and broadcast\n";
+    server.reset(create_server("tcp_demo", server_port));
+    if (!server)
+    {
+        cout << "FAIL. Could not restart the server on TCP port " << server_port << ".\n";
+        return;
+    }
 
-    send_message_to(string(509 - 4, '7'), lConB);
-    send_message_to("Hello Client", lConB);
-    send_message_to(string(876, 'A'), lConB);
+    reconnect(named_client);
+    if (is_connection_open(client_b.get()))
+        peer_b = accept_client(server.get());
+    if (!peer_b)
+    {
+        cout << "FAIL. Client B did not reconnect to the restarted server.\n";
+        return;
+    }
 
-    pause_test();
-    check_messages();
-    check_messages();
-    check_messages();
+    client_a.reset(open_connection(client_name, loopback, server_port));
+    if (client_a)
+        peer_a = accept_client(server.get());
+    if (!peer_a)
+    {
+        cout << "FAIL. Client A could not connect to the restarted server.\n";
+        return;
+    }
+    cout << "Client B reconnected and Client A opened a fresh connection.\n";
 
-    cout << "Closing client -  " << close_connection(lConA) << endl;
-    pause_test();
-
-    cout << "Client still:  " << lConA << endl;
-    cout << "Test message send (to closed client):  " << send_message_to(string(876, 'A'), lConB);
-
-    pause_test();
-    cout << "Test message send (expect false):  " << send_message_to(string(876, 'A'), lConB) << endl;
-
-    cout << "Server still connected to client:  " << is_connection_open(retrieve_connection(svr, 0)) << endl;
-
-    cout << "Closing server"
-    "s client connection (should already by closed -- just testing):  " << close_connection(lConB) << endl;
-    cout << "Server connections:  " << connection_count(svr) << endl;
-    pause_test();
-
-    cout << "Checking for activity" << endl;
-    check_network_activity();
-
-    cout << "Opening a new connection" << endl;
-
-    lConA = open_connection("lConA1", "127.0.0.1", SERVER1_PORT);
-    cout << "Reconnected:  " << lConA << endl;
-
-    check_network_activity();
-    lConB = last_connection(svr);
-    cout << "Connections =  " << connection_count(svr) << endl;
-
-    send_message_to("New connection --> to server", lConA);
-    send_message_to("New connection --> to client", lConB);
-
-    check_messages();
-
-    cout << "Closing server:  " << close_server(svr) << endl;
-    pause_test();
-
-    cout << "Can connect to old server?  " << open_connection("oldsvr", "127.0.0.1", SERVER1_PORT) << endl;
-    pause_test();
-
-    cout << "Restarting server..." << endl;
-    svr = create_server("svr1", SERVER1_PORT);
-
-    reconnect(lConA);
-    reconnect("ToSvr");
-
-    check_network_activity();
-    lConB = last_connection(svr);
-
-    check_network_activity();
-
-    broadcast_message("Hello Everyone");
-    broadcast_message("Hello Everyone on svr", svr);
-
-    send_message_to("Another message --> to server", lConA);
-    send_message_to("Another message --> to client", lConB);
-    send_message_to("Another message --> from named client", "ToSvr");
-    send_message_to("Another message --> to named client", last_connection(svr));
-
-    check_messages();
-    check_messages();
-
-    cout << "Close all" << endl;
-    close_all_connections();
-    close_all_servers();
+    const string broadcast = "Hello from the restarted server";
+    broadcast_message(broadcast, server.get());
+    if (show_received_messages("Broadcast to Client A", client_a.get(), {broadcast}) &&
+        show_received_messages("Broadcast to Client B", client_b.get(), {broadcast}))
+    {
+        cout << "PASS. Both clients received the broadcast. Returning to the main menu.\n";
+    }
 }
