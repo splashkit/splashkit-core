@@ -11,7 +11,8 @@
 #include "graphics.h"
 #include "keyboard_input.h"
 #include "text.h"
-#include "bundles.h"
+#include "audio.h"
+#include "bundles_internal.h"
 #include "music.h"
 #include "input.h"
 #include "random.h"
@@ -296,14 +297,19 @@ void set_up_game(game_data &game)
 {
     int i;
 
-    load_resource_bundle("CaveEscape", "cave_escape.txt");
+    const bool with_audio = audio_ready();
+    if (!with_audio)
+        std::cout << "[WARN] Audio unavailable. Cave Escape will run without music." << std::endl;
+
+    detail::load_resource_bundle("CaveEscape", "cave_escape.txt", with_audio);
     for (i = 0; i < NUM_POLES; i++)
     {
         game.poles_data[i] = get_random_poles();
     }
     game.player_data = get_new_player();
     game.scene = get_new_background();
-    fade_music_in("GameMusic", -1, 15000);
+    if (with_audio)
+        fade_music_in("GameMusic", -1, 15000);
 }
 
 void test_cave_escape()

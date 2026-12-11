@@ -6,7 +6,7 @@
 //  Copyright © 2016 Andrew Cain. All rights reserved.
 //
 
-#include "animations.h"
+#include "animations_internal.h"
 #include "images.h"
 #include "graphics.h"
 #include "window_manager.h"
@@ -25,7 +25,11 @@ void run_animation_test()
     
     cout << "Animation script already loaded (expected 0): " << has_animation_script("kermit") << '\n';
 
-    animation_script kermit = load_animation_script("kermit", "kermit.txt");
+    const bool with_sound = audio_ready();
+    if (!with_sound)
+        cout << "[WARN] Audio unavailable. Animations will run without sound." << endl;
+
+    animation_script kermit = detail::load_animation_script("kermit", "kermit.txt", with_sound);
     
     cout << "Animation script loaded after opening (expected 1): " << has_animation_script("kermit") << endl;
     

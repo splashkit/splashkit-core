@@ -6,7 +6,7 @@
 //  Copyright © 2016 Andrew Cain. All rights reserved.
 //
 
-#include "animations.h"
+#include "animations_internal.h"
 #include "types.h"
 #include "audio.h"
 #include "resources.h"
@@ -46,6 +46,11 @@ namespace splashkit_lib
     int animation_index(animation_script temp, const string &name);
 
     animation_script load_animation_script(const string &name, const string &filename)
+    {
+        return detail::load_animation_script(name, filename, true);
+    }
+
+    animation_script detail::load_animation_script(const string &name, const string &filename, bool load_sounds)
     {
         animation_script result;
         vector<row_data> rows;
@@ -298,7 +303,8 @@ namespace splashkit_lib
                     process_id();
                     break;
                 case 's':
-                    process_sound();
+                    if (load_sounds)
+                        process_sound();
                     break;
                 case 'v':
                     process_vector();

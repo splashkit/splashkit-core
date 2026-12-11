@@ -20,10 +20,22 @@ using namespace splashkit_lib;
 
 static void run_offline_audio_test()
 {
+    const bool audio_was_ready = audio_ready();
+    const auto restore_audio = finally([audio_was_ready] {
+        if (!audio_was_ready || audio_ready())
+            return;
+
+        open_audio();
+        if (audio_ready())
+            cout << "Audio reopened for the next test." << endl;
+        else
+            cout << "[WARN] Could not reopen audio for the next test." << endl;
+    });
+
     cout << "Playing the bundled audio takes about 45 seconds.\n\n"
          << "Audio device\n";
 
-    cout << "  Initially open: " << audio_ready() << endl;
+    cout << "  Initially open: " << audio_was_ready << endl;
     
     cout << "  Closing audio" << endl;
     if (audio_ready())
