@@ -21,6 +21,8 @@ using namespace splashkit_lib;
 static void run_offline_audio_test()
 {
     const bool audio_was_ready = audio_ready();
+    // Restore audio even on early return. Otherwise, the next Animations run
+    // can report missing sound files simply because the device is closed.
     const auto restore_audio = finally([audio_was_ready] {
         if (!audio_was_ready || audio_ready())
             return;

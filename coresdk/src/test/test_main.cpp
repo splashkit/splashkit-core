@@ -57,6 +57,8 @@ static bool has_interactive_terminal()
 #endif
 }
 
+// Keep the results of selected console tests visible in an interactive
+// terminal until the user presses Enter to return to the main menu.
 static void add_test_with_result_pause(const string &name, const function<void()> &test)
 {
     add_test(name, [test] {

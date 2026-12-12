@@ -138,6 +138,8 @@ namespace splashkit_lib
             if (!load_audio && (kind == SOUND_RESOURCE || kind == MUSIC_RESOURCE))
                 return;
 
+            // Nested bundles and animation scripts can load audio indirectly,
+            // so pass the same setting to both loaders.
             switch ( kind )
             {
                 case BUNDLE_RESOURCE:
